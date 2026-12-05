@@ -223,7 +223,7 @@ function createMoneyDocsRoutes(appCtx) {
 <section class="mx-card" id="add" aria-labelledby="add-h">
   <h2 id="add-h">Add money</h2>
   <p><b>Add money</b> in <a href="https://openvibe.network/wallet">the wallet</a> opens a top-up through any of the
-  platform's payment providers: PowerChat, Stripe, PayPal, CCBill or NOWPayments. The provider handles the card or
+  platform's payment providers: PowerChat, Stripe, PayPal or NOWPayments. The provider handles the card or
   the wallet; OpenVibe never stores a card number. A project's admins add money to the project directly, or move
   their own Balance in. A top-up is not enabled until the owner turns on the platform's top-up switch.</p>
 </section>
