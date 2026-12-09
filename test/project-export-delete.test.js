@@ -181,6 +181,15 @@ const { boot, check, done } = require('./helpers/boot');
         assert.ok(x.project.archived_at);
         assert.deepStrictEqual(x.services.releases.map((rel) => [rel.id, rel.status]), [[published, 'revoked']]);
         assert.deepStrictEqual(x.services.playground_runs, []);
+        // The archived project's page (UI note #178): its state first, the id after it, and a Delete that says what is
+        // left to delete rather than offering to archive it again.
+        const archivedPage = (await t.get(`/projects/${projectId}`, { as: owner })).text;
+        assert.match(archivedPage, /<dl class="facts"><dt>State<\/dt><dd>[^]*archived[^]*every app in it is revoked<\/dd>/, 'the state comes first');
+        assert.ok(archivedPage.indexOf('<dt>Project id</dt>') > archivedPage.indexOf('<dt>State</dt>'), 'the opaque id after it');
+        assert.match(archivedPage, /<h2>Delete what Services keeps<\/h2>/);
+        assert.match(archivedPage, /The project is archived already/);
+        assert.ok(!/Deleting archives the project/.test(archivedPage), 'no offer to archive it again');
+        assert.match(archivedPage, /<button type="submit" class="danger">Delete Services\u2019 data<\/button>/);
         const again = await t.get(del, { as: owner, form: { confirm_name: 'Exportable' } });
         assert.strictEqual(again.status, 303);
         assert.match(decodeURIComponent(again.headers.get('location')), /Deleted: 0 revoked, 0 drafts and 0 runs removed/);
