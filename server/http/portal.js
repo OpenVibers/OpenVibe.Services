@@ -269,7 +269,7 @@ ${quotas.ok ? html`${table(['Capability', 'Limit', 'Window', 'Unit', 'Enforcemen
                 html`<a href="/docs/capabilities/${q.capability}"><code>${q.capability}</code></a>`, String(q.limit), q.window, q.unit,
                 html`recorded limit — enforced by <code>${q.enforced_by || 'the owning service'}</code>`,
             ]), { empty: 'No quotas recorded for this project.' })}
-<p class="muted small">${quotas.data.note || ''} Services shows these limits; it does not enforce them.${atLeast(role, 'admin') || req.viewer.staff ? html` <a href="/projects/${project.id}/usage#quotas">What each window has used</a>.` : ' The owner and admins see what each window has used.'}</p>` : problemBox(quotas.problem, { title: 'Quotas could not be loaded' })}
+<p class="muted small">${quotas.data.note ? `${String(quotas.data.note).replace(/[.\s]*$/, '')}. ` : ''}Services shows these limits; it does not enforce them.${atLeast(role, 'admin') || req.viewer.staff ? html` <a href="/projects/${project.id}/usage#quotas">What each window has used</a>.` : ' The owner and admins see what each window has used.'}</p>` : problemBox(quotas.problem, { title: 'Quotas could not be loaded' })}
 
 <h2>Members</h2>
 ${members.ok ? table(['Member', 'Role', 'Added', ''], (members.data.members || []).map((m) => [
@@ -297,7 +297,7 @@ ${role === 'owner' || req.viewer.staff ? html`<h2>Delete</h2>
 <li>playground run logs are deleted.</li></ul>
 <p class="muted small">OpenVibe.Network keeps the archived project record and its append-only audit log; it offers archiving, not erasure. Download the export first if you want a copy.</p>
 <form method="post" action="/projects/${project.id}/delete" class="stack">${csrfField(c)}
-<label>Type the project name, <strong>${project.name}</strong>, to confirm <input name="confirm_name" required autocomplete="off" spellcheck="false"></label>
+<label><span>Type the project name, <strong>${project.name}</strong>, to confirm</span><input name="confirm_name" required autocomplete="off" spellcheck="false"></label>
 <button type="submit" class="danger">Delete project</button></form>` : ''}`,
         });
     });

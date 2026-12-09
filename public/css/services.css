@@ -61,7 +61,9 @@ form.stack { display: flex; flex-direction: column; gap: 10px; max-width: 760px;
 form.stack label { display: flex; flex-direction: column; gap: 4px; }
 form.stack label:has(input[type=checkbox]), form.stack label:has(input[type=radio]) { flex-direction: row; align-items: center; gap: 8px; }
 form.stack button { align-self: flex-start; }
-form.inline-form { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0; }
+form.inline-form { display: inline-flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 2px 0; }
+/* A label and its field side by side with room between (12-08: "Username" sat against its box). */
+form.inline-form label { display: inline-flex; align-items: center; gap: 8px; }
 form.inline-box { border: 1px solid var(--border, #1f2d47); border-radius: 8px; padding: 10px 12px; }
 fieldset { border: 1px solid var(--border, #1f2d47); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
 .secret-box { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--warning, #f59e0b); border-radius: 10px; padding: 12px 14px; max-width: 760px; }

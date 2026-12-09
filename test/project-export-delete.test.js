@@ -117,6 +117,15 @@ const { boot, check, done } = require('./helpers/boot');
     };
     const del = `/projects/${projectId}/delete`;
 
+    await check('the delete confirmation reads as one sentence (12-08: it was three lines) and the quota note ends its sentence', async () => {
+        const page = await t.get(`/projects/${projectId}`, { as: owner });
+        assert.strictEqual(page.status, 200);
+        assert.match(page.text, /<label><span>Type the project name, <strong>Exportable<\/strong>, to confirm<\/span><input name="confirm_name"/);
+        assert.ok(!/[a-z] Services shows these limits/.test(page.text), 'a full stop before Services\' own sentence');
+        const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'css', 'services.css'), 'utf8');
+        assert.match(css, /form\.inline-form label \{ display: inline-flex; align-items: center; gap: 8px; \}/, 'a label and its field have room between');
+    });
+
     await check('delete: a developer is refused and nothing changes', async () => {
         const r = await t.get(del, { as: dev, form: { confirm_name: 'Exportable' } });
         assert.strictEqual(r.status, 403);
