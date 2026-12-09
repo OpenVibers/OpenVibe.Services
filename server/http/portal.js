@@ -245,10 +245,11 @@ ${table(['Project', 'Your role', 'Environments', 'Apps', 'Created'], list.map((p
             title: project.name, crumbs: [{ label: 'Projects', href: '/projects' }, { label: project.name }],
             body: html`<h1>${project.name}</h1>${req.query.done ? notice(String(req.query.done).slice(0, 80), 'ok') : ''}
 ${archived ? notice('This project is archived: every app in it is revoked.', 'bad') : ''}
-<dl class="facts"><dt>Project</dt><dd>${code(project.id)}</dd><dt>Your role</dt><dd>${role || (req.viewer.staff ? 'staff (not a member)' : '—')}</dd>
+<dl class="facts"><dt>State</dt><dd>${archived ? html`${badge('archived', 'bad')} since ${time(project.archived_at)}: every app in it is revoked` : 'Active'}</dd>
+<dt>Your role</dt><dd>${role || (req.viewer.staff ? 'staff (not a member)' : '—')}</dd>
 <dt>Environments</dt><dd>${envs.join(', ')}${project.environment_policy === 'sandbox' ? html` <span class="muted small">(production apps need staff to enable production for this project)</span>` : ''}</dd>
 <dt>Allowance</dt><dd>${(project.allowance || []).length ? html`<ul class="plain">${project.allowance.map((id) => html`<li><a href="/docs/capabilities/${id}"><code>${id}</code></a></li>`)}</ul>` : html`<span class="muted">empty: staff decide which capabilities this project's apps may hold</span>`}</dd>
-<dt>Created</dt><dd>${time(project.created_at)}</dd></dl>
+<dt>Created</dt><dd>${time(project.created_at)}</dd><dt>Project id</dt><dd>${code(project.id)}</dd></dl>
 <p><a href="/projects/${project.id}/resources">Resources</a> · <a href="/projects/${project.id}/secrets">Secrets</a>${atLeast(role, 'admin') || req.viewer.staff ? html` · <a href="/projects/${project.id}/usage">Usage, quotas and errors</a> · <a href="/projects/${project.id}/audit">Audit log</a>` : ''}</p>
 
 <h2>Apps</h2>
@@ -290,15 +291,17 @@ ${atLeast(role, 'admin') ? html`<h3>Full archive</h3>
 <form method="post" action="/projects/${project.id}/export/archive" class="stack">${csrfField(c)}<button type="submit">Download full archive (zip)</button></form>` : html`<p class="muted small">The full archive (objects, events and modules too) is for the project's owner and admins.</p>`}
 ${role === 'owner' && !archived ? html`<h2>Archive</h2><form method="post" action="/projects/${project.id}/archive" class="stack">${csrfField(c)}
 <label><input type="checkbox" name="confirm" value="1" required> Archiving cannot be undone and revokes every app in the project</label><button type="submit" class="danger">Archive project</button></form>` : ''}
-${role === 'owner' || req.viewer.staff ? html`<h2>Delete</h2>
-<p>Deleting archives the project in OpenVibe.Network (every app and credential is revoked; this cannot be undone) and removes Services' data for it:</p>
+${role === 'owner' || req.viewer.staff ? html`<h2>${archived ? 'Delete what Services keeps' : 'Delete'}</h2>
+${archived
+        ? html`<p>The project is archived already (every app and credential is revoked). Deleting removes what Services still keeps for it:</p>`
+        : html`<p>Deleting archives the project in OpenVibe.Network (every app and credential is revoked; this cannot be undone) and removes Services' data for it:</p>`}
 <ul><li>draft releases and their manifests are deleted;</li>
 <li>published and deprecated releases are <strong>revoked</strong>, not erased, so people who installed them are told (the <a href="/policy/compatibility">compatibility policy</a>);</li>
 <li>playground run logs are deleted.</li></ul>
 <p class="muted small">OpenVibe.Network keeps the archived project record and its append-only audit log; it offers archiving, not erasure. Download the export first if you want a copy.</p>
 <form method="post" action="/projects/${project.id}/delete" class="stack">${csrfField(c)}
 <label><span>Type the project name, <strong>${project.name}</strong>, to confirm</span><input name="confirm_name" required autocomplete="off" spellcheck="false"></label>
-<button type="submit" class="danger">Delete project</button></form>` : ''}`,
+<button type="submit" class="danger">${archived ? 'Delete Services\u2019 data' : 'Delete project'}</button></form>` : ''}`,
         });
     });
 
