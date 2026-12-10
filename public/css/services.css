@@ -89,6 +89,9 @@ meter.headroom { width: 8rem; max-width: 100%; vertical-align: middle; }
 #quick-start .ovk-list-head { margin-top: 14px; }
 #quick-start .ovk-fold pre { margin: 6px 0 12px; }
 #quick-start .ovk-fold .sc-note { margin: 0; }
+/* A starter's line wraps instead of losing its end (12-09, UI note #414, Codex's 360 px walk: "webhook-consumer · topics
+   and signed webhooks" was 319 px in a 300 px box; design rule never-hide-content). */
+#quick-start .ovk-row-sub, #quick-start .ovk-row-sub > span { white-space: normal; overflow: visible; text-overflow: clip; }
 #how .ovk-fold { margin-top: 18px; }
 #reference .ovk-fold { margin-top: 12px; }
 .page > .ov-shipped-home { margin-top: 40px; }
