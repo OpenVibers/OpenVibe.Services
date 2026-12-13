@@ -911,7 +911,7 @@ ${pre(events)}${events.ok ? html`<form method="post" action="${base}/playground/
 ${credFields}<button type="submit">Publish test event</button></form>` : ''}
 <h2>${playground.KINDS.media.label}</h2>
 <p class="muted small">Needs <code>media.object.upload</code> (audience <code>openvibe.media</code>) for the project's namespace <code>${project.id}</code>. Endpoint: <code>${config.playground.mediaUrl}</code>. At most ${config.playground.maxUploadBytes} bytes.</p>
-${pre(media)}${media.ok ? html`<form method="post" action="${base}/playground/media" enctype="multipart/form-data" class="stack">${csrfField(c)}
+${pre(media)}${media.ok ? html`<form method="post" action="${base}/playground/media" enctype="multipart/form-data" class="stack" data-ov-upload>${csrfField(c)}
 <label>File <input type="file" name="file" required></label>${credFields}<button type="submit">Upload</button></form>` : ''}
 ${ai ? html`<h2>${playground.KINDS.ai.label}</h2>
 <p class="muted small">Needs <code>ai.app.run</code> (audience <code>openvibe.ai</code>). One reply, not streamed. The prompt and the answer are shown here once and never stored; the run log keeps the outcome only. Endpoint: <code>${config.playground.aiUrl}/v1/chat/completions</code>.</p>
