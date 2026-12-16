@@ -152,7 +152,7 @@ ${back ? html`<p><a href="${back}">Back</a></p>` : ''}`,
             title: 'Your projects', crumbs: [{ label: 'Projects' }],
             body: html`<h1>Your projects</h1>${problem ? problemBox(problem, { title: `OpenVibe.Network answered ${problem.status}` }) : ''}
 ${table(['Project', 'Your role', 'Environments', 'Apps', 'Created'], list.map((p) => [
-                html`<a href="/projects/${p.id}">${p.name}</a><br><code class="small">${p.id}</code>${p.archived_at ? html` ${badge('archived', 'bad')}` : ''}`,
+                html`<a href="/projects/${p.id}">${p.name}</a>${p.archived_at ? html` ${badge('archived', 'bad')}` : ''}`,
                 p.role || (req.viewer.staff ? 'staff' : '—'), (p.environments || []).join(', '), p.counts ? p.counts.apps : '—', time(p.created_at),
             ]), { empty: 'You are not a member of any project yet.' })}
 <p><a href="/projects/mine">Your resources</a> <span class="muted small">what you own outside any project: robots, chat rooms, streams, watches, Actor tasks, pastes</span></p>
