@@ -29,7 +29,7 @@ const { boot, check, done } = require('./helpers/boot');
 
         // The hero and the first useful thing stay where they are.
         assert.match(text, /<h1[\s>]/, 'the hero is still there');
-        assert.match(text, /Create a project<\/a>/, 'the main action is still there');
+        assert.match(text, /Sign in to create a project<\/a>/, 'the guest main action says sign-in comes first');
         assert.match(text, /id="blocks"/, 'the building blocks are still there');
         assert.match(text, /id="quick-start"/, 'the quick start is still there');
 
