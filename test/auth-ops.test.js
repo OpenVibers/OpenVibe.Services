@@ -120,6 +120,10 @@ const cookieHeader = (res) => res.headers.getSetCookie().map((c) => c.split(';')
             assert.match(r.text, /<footer id="ov-footer"/);
             assert.match(r.text, /<main id="main"/);
         }
+        // The OAuth guide's step 4 is about the authorization code (UI note #1407: a rename sweep made it 'Services are single use').
+        const oauth = await t.get('/oauth');
+        assert.match(oauth.text, /Authorization codes are single-use and expire after 5 minutes/);
+        assert.doesNotMatch(oauth.text, /Services are single use/);
         const hook = await t.get('/tools/webhooks');
         assert.match(hook.text, /<form method="post" action="\/tools\/webhooks\/verify"/);
     });
