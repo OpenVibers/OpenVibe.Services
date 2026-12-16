@@ -45,7 +45,7 @@ function createPageViews(ctx) {
     // Services up across the network, from Network's public status (read in the background, never awaited here).
     const networkStatus = home.createNetworkStatus({ url: config.network.internalUrl, enabled: config.nodeEnv !== 'test' });
 
-    async function homeView() {
+    async function homeView(viewer) {
         const recent = await releases.recentPublic(10);
         // The limits a developer's project really gets, from the service that enforces them (never restated here).
         const eventsSource = ctx.limits && ctx.limits.bySource ? ctx.limits.bySource('events') : null;
@@ -86,7 +86,7 @@ function createPageViews(ctx) {
                 eyebrow: 'OpenVibe.Services · the developer platform · alpha',
                 title: 'Build with the whole', accent: 'network',
                 lede: 'One console for projects, apps and keys on every OpenVibe service.',
-                actions: [{ label: 'Create a project', href: '/projects', primary: true }, { label: 'Read the docs', href: '/docs' }],
+                actions: [{ label: viewer && viewer.kind === 'user' ? 'Create a project' : 'Sign in to create a project', href: '/projects', primary: true }, { label: 'Read the docs', href: '/docs' }],
                 note: 'Alpha, open source and free. It never stores a secret.',
                 aside: { html: `<pre tabindex="0" class="services-hero-code"><code>${showcase.esc(home.heroCode({ sdkVersion: docs.sdkVersion }))}</code></pre>` },
             }))}
@@ -239,7 +239,7 @@ function createPageRoutes(ctx) {
     // Services up across the network, from Network's public status (read in the background, never awaited here).
     const networkStatus = home.createNetworkStatus({ url: config.network.internalUrl, enabled: config.nodeEnv !== 'test' });
 
-    r.get('/', async (req, res) => page(req, res, await views.home()));
+    r.get('/', async (req, res) => page(req, res, await views.home(req.viewer)));
 
     // ── Policy ──────────────────────────────────────────────
     // What shipped on OpenVibe.Services: the shared update log every OpenVibe site has.
