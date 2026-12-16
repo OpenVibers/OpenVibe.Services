@@ -22,6 +22,10 @@ code { overflow-wrap: anywhere; }
 pre { background: var(--bg-secondary, #0f1729); border: 1px solid var(--border, #1f2d47); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
 /* 11-28: code in a code block keeps the block's size (.88em twice was 11.4 px, under the 12 px floor). */
 pre code { overflow-wrap: normal; font-size: inherit; }
+/* An identifier in a table's first column stays whole on a wide screen (12-16, UI note #1327: at 1280 px the Event type
+   column was 150 px and cut agent.step.started before its last letter, beside 684 px of Consumed by): it breaks only after
+   a dot, so the column takes the width the name needs. A phone gets the cards. */
+@media (min-width: 900px) { .table-wrap td:first-child code { overflow-wrap: normal; word-break: normal; } }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border, #1f2d47); }
