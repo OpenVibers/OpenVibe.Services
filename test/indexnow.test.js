@@ -21,13 +21,25 @@ const UPDATES = 'https://openvibe.services/updates';
     });
     await off.close();
 
-    const on = await boot({ env: { INDEXNOW_KEY: KEY } });
+    // Shared silences IndexNow in test mode unless a fetch double is supplied. Keep Services'
+    // actual configuration and key handler, but deny anything outside the test's local servers.
+    const outbound = [];
+    const on = await boot({
+        env: { INDEXNOW_KEY: KEY },
+        fetchImpl: async (url, opts) => {
+            const u = new URL(url instanceof Request ? url.url : url);
+            if (u.protocol === 'http:' && u.hostname === '127.0.0.1') return fetch(url, opts);
+            outbound.push(u.origin);
+            throw new Error('Unexpected outbound request in IndexNow key-file test');
+        },
+    });
     await check('with a key the key file answers text/plain with the key', async () => {
         assert.strictEqual(on.ctx.indexnow.enabled, true);
         const res = await on.get(`/${KEY}.txt`);
         assert.strictEqual(res.status, 200, res.text);
         assert.match(res.headers.get('content-type'), /text\/plain/);
         assert.strictEqual(res.text, KEY);
+        assert.deepStrictEqual(outbound, [], 'serving the key does not ping IndexNow');
     });
     await on.close();
 
