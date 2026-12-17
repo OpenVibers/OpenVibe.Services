@@ -97,12 +97,14 @@ ${got.code ? html`<h2>Exchange it (on your server)</h2>
         crumbs: [{ label: 'Webhooks' }],
         body: html`<h1>Webhook tester and signed-event inspector</h1>
 <p class="jump"><a href="#verify-delivery">Verify a delivery</a> · <a href="#sample-delivery">Generate a sample delivery</a></p>
+<details class="webhook-prose"><summary>How signing works</summary>
 <p>OpenVibe.Events delivers each event as <code>POST</code> with the body <code>{"event": &lt;envelope&gt;}</code> (no sequence number: dedupe on the event id) and these headers, signed with your subscription secret:</p>
 <ul>
 <li><code>X-OpenVibe-Timestamp: &lt;unix seconds&gt;</code>, the time this attempt was sent. Every retry gets a new one.</li>
 <li><code>X-OpenVibe-Signature-V2: t=&lt;that timestamp&gt;,v2=&lt;hex HMAC-SHA256 of "&lt;t&gt;.&lt;raw body&gt;"&gt;</code> (v2).</li>
 </ul>
 <p>Verify against the <strong>raw bytes</strong>, before parsing, with a constant-time comparison. v2 covers the time as well as the body, so a captured delivery cannot be replayed later: refuse it when <code>t</code> is more than 300 seconds from your clock, in either direction, and reject a delivery whose v2 header is missing, does not verify or is stale. The v1 header (<code>X-OpenVibe-Signature</code>, an HMAC of the body alone, which verifies forever) was retired on 2026-09-28: Events no longer sends it. <code>parseDelivery(raw, headers, secret, { requireV2: true })</code> in <a href="/docs/sdk/events"><code>openvibe-sdk/events</code></a> does all of this; <code>verifyDeliveryV2()</code> checks v2 and the window. The tester below checks v2 the same way, says whether the timestamp is inside the window now, and decides as a receiver that requires v2 does.</p>
+</details>
 <h2 id="verify-delivery">Verify a delivery</h2>
 <form method="post" action="/tools/webhooks/verify" class="stack" id="verify-form">
 <label>Raw body <textarea name="body" rows="8" required spellcheck="false">${values.body || ''}</textarea></label>
