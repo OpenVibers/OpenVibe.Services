@@ -62,14 +62,27 @@ const PRIVATE = ['/projects', '/staff', '/auth/', '/oauth/test-callback'];
             assert.strictEqual(r.text.lastIndexOf('\n## '), r.text.indexOf('\n## Optional'), 'Optional is the last section');
             // A page whose twin answers 404 keeps its URL and says (HTML); a file keeps its URL.
             assert.ok(r.text.includes('(https://openvibe.services/docs/contracts.md)') && r.text.includes('(https://openvibe.services/oauth) (HTML)'), 'the docs pages link their twins; a page with none is marked (HTML)');
-            assert.ok(!/\]\(https:\/\/openvibe\.services\/mcp\)/.test(r.text), '/mcp must not be a page link');
+            const sections = r.text.split(/\n(?=## )/);
+            const agentLinks = sections.find((s) => s.startsWith('## For AI agents\n'));
+            assert.ok(agentLinks, 'the machine discovery section is listed');
+            const otherSections = sections.filter((s) => s !== agentLinks).join('\n');
+            assert.ok(!/\]\(https:\/\/openvibe\.services\/mcp\)/.test(otherSections), '/mcp is not a page link');
+            assert.match(agentLinks, /\[OpenVibe network MCP server\]\(https:\/\/openvibe\.services\/mcp\):.*Streamable HTTP/);
             assert.ok(/MCP server: POST https:\/\/openvibe\.services\/mcp/.test(r.text), 'the MCP endpoint is named in the details');
             const own = [...r.text.matchAll(/\]\((https:\/\/openvibe\.services[^)\s]*)\)( \(HTML\))?/g)];
             assert.ok(own.length > 10, String(own.length));
             for (const [, url, html] of own) {
+                if (url === 'https://openvibe.services/mcp') continue;  // only in the machine section (checked above)
                 const p = new URL(url).pathname;
                 assert.ok(p.endsWith('.md') || /\.[a-z0-9]+$/.test(p) || html, `${url} is a twin, a file or marked (HTML)`);
             }
+            const card = await t.get('/.well-known/mcp.json');
+            assert.strictEqual(card.status, 200);
+            assert.deepStrictEqual(card.json().servers.map(({ url, transport }) => [url, transport]), [
+                ['https://openvibe.services/mcp', 'streamable-http'],
+            ]);
+            const endpoint = await t.get('/mcp');
+            assert.strictEqual(endpoint.status, 405, 'GET does not present the endpoint as a page');
         });
 
         await check('llms-full.txt: 200 text/plain, the site title, public pages and no private paths', async () => {
