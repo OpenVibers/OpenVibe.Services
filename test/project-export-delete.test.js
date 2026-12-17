@@ -185,7 +185,7 @@ const { boot, check, done } = require('./helpers/boot');
         // left to delete rather than offering to archive it again.
         const archivedPage = (await t.get(`/projects/${projectId}`, { as: owner })).text;
         assert.match(archivedPage, /<dl class="facts"><dt>State<\/dt><dd>[^]*archived[^]*every app in it is revoked<\/dd>/, 'the state comes first');
-        assert.ok(archivedPage.indexOf('<dt>Project id</dt>') > archivedPage.indexOf('<dt>State</dt>'), 'the opaque id after it');
+        assert.ok(archivedPage.indexOf('<dt>Project ID</dt>') > archivedPage.indexOf('<dt>State</dt>'), 'the opaque id after it');
         assert.match(archivedPage, /<h2>Delete what Services keeps<\/h2>/);
         assert.match(archivedPage, /The project is archived already/);
         assert.ok(!/Deleting archives the project/.test(archivedPage), 'no offer to archive it again');
