@@ -147,3 +147,6 @@ meter.headroom { width: 8rem; max-width: 100%; vertical-align: middle; }
 .services-hero-code::-webkit-scrollbar { height: 10px; }
 .services-hero-code::-webkit-scrollbar-track { background: color-mix(in srgb, var(--border, #1f2d47) 60%, transparent); border-radius: 999px; }
 .services-hero-code::-webkit-scrollbar-thumb { background: var(--accent, #3b82f6); border-radius: 999px; }
+
+/* Task 149: signing reference matches tester field width */
+.webhook-prose { max-width: 760px; margin: 10px 0; }
