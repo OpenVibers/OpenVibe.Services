@@ -64,8 +64,9 @@ function createDocsViews(ctx) {
             title: 'Docs',
             description: `OpenVibe platform reference generated from openvibe-contracts v${docs.contractsVersion} and openvibe-sdk v${docs.sdkVersion}.`,
             crumbs: [{ label: 'Docs' }],
-            body: html`<h1>Platform reference</h1>${versions()}
-<p>Most of these pages are generated: each one is rendered from the published packages above when Services starts, so it always matches what the platform runs against. The two money guides (<a href="/docs/vibes">Vibes</a> and <a href="/docs/balance">Balance</a>) are written from the platform's money decisions. If something is missing here, it is not part of the public surface yet (<a href="/policy/compatibility">why</a>).</p>
+            body: html`<h1>Platform reference</h1>
+<details class="docs-about"><summary>Versions and how this reference is made</summary>${versions()}
+<p>Most of these pages are generated: each one is rendered from the published packages above when Services starts, so it always matches what the platform runs against. The two money guides (<a href="/docs/vibes">Vibes</a> and <a href="/docs/balance">Balance</a>) are written from the platform's money decisions. If something is missing here, it is not part of the public surface yet (<a href="/policy/compatibility">why</a>).</p></details>
 <ul class="cards">
 <li><a href="/docs/contracts"><strong>Contracts</strong></a><span>${docs.contracts.length} JSON Schemas with fields, examples and versions</span></li>
 <li><a href="/docs/api"><strong>API explorer</strong></a><span>${apiIndex.reduce((n, s) => n + s.operations, 0)} routes across ${apiIndex.length} services, with their capabilities and schemas (OpenAPI 3.1)</span></li>
