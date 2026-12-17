@@ -220,7 +220,7 @@ ${table(['Field', 'Type', 'Required', 'Description', 'Constraints'], c.fields.ma
                 f.required ? 'yes' : '',
                 f.description,
                 f.constraints.length ? html`<ul class="plain">${f.constraints.map((x) => html`<li><code>${x}</code></li>`)}</ul>` : '',
-            ]), { empty: 'This schema has no named fields.' })}
+            ]), { empty: c.id === 'identity.subject-ref' ? 'Union variants: agent (type, id), guest (type, id), user (type, id).' : 'This schema has no named fields.' })}
 <h2>Examples</h2>
 <p class="muted">From the contract's own test fixtures: valid ones validate, rejected ones must fail.</p>
 ${c.fixtures.valid.map((f) => fixture(f, true))}${c.fixtures.invalid.map((f) => fixture(f, false))}
