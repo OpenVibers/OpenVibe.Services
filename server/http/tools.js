@@ -45,6 +45,7 @@ function createToolRoutes(ctx) {
             viewer: req.viewer, config, path: req.originalUrl, title: 'OAuth callback helper', index: !clientId,
             crumbs: [{ label: 'OAuth' }],
             body: html`<h1>Sign people in to your app (authorization code + PKCE)</h1>
+<dl class="facts"><dt>Authorize</dt><dd><code>${config.network.url}/oauth/authorize</code></dd><dt>Token</dt><dd><code>POST ${config.network.url}/oauth/token</code></dd><dt>Parameters</dt><dd><code>response_type</code>, <code>client_id</code>, <code>redirect_uri</code>, <code>state</code>, <code>code_challenge</code>, <code>code_challenge_method=S256</code>, <code>scope</code>, <code>code</code>, <code>code_verifier</code>, <code>audience</code>, <code>client_secret</code></dd></dl>
 <ol class="steps">
 <li><strong>Register a redirect URI</strong> on your app (project, then app, then redirect URIs). It must match exactly. https is required; <code>http://localhost</code>, <code>127.0.0.1</code> and <code>[::1]</code> are allowed for sandbox apps only. To try the flow before your own callback exists, register <code>${config.baseUrl}/oauth/test-callback</code>: it shows what Network sent and never uses it.</li>
 <li><strong>Make a PKCE pair.</strong> A random <code>code_verifier</code> (43–128 characters) and <code>code_challenge = BASE64URL(SHA-256(code_verifier))</code>. Network requires <code>code_challenge_method=S256</code> for every app, public or confidential. The SDK does it: <code>createPkcePair()</code>, <code>startAuthorization()</code> in <a href="/docs/sdk/auth-browser"><code>openvibe-sdk/auth</code></a>.</li>
@@ -95,13 +96,14 @@ ${got.code ? html`<h2>Exchange it (on your server)</h2>
         viewer: req.viewer, config, path: '/tools/webhooks', title: 'Webhook tester', index: true, scripts: ['js/webhook.js'],
         crumbs: [{ label: 'Webhooks' }],
         body: html`<h1>Webhook tester and signed-event inspector</h1>
+<p class="jump"><a href="#verify-delivery">Verify a delivery</a> · <a href="#sample-delivery">Generate a sample delivery</a></p>
 <p>OpenVibe.Events delivers each event as <code>POST</code> with the body <code>{"event": &lt;envelope&gt;}</code> (no sequence number: dedupe on the event id) and these headers, signed with your subscription secret:</p>
 <ul>
 <li><code>X-OpenVibe-Timestamp: &lt;unix seconds&gt;</code>, the time this attempt was sent. Every retry gets a new one.</li>
 <li><code>X-OpenVibe-Signature-V2: t=&lt;that timestamp&gt;,v2=&lt;hex HMAC-SHA256 of "&lt;t&gt;.&lt;raw body&gt;"&gt;</code> (v2).</li>
 </ul>
 <p>Verify against the <strong>raw bytes</strong>, before parsing, with a constant-time comparison. v2 covers the time as well as the body, so a captured delivery cannot be replayed later: refuse it when <code>t</code> is more than 300 seconds from your clock, in either direction, and reject a delivery whose v2 header is missing, does not verify or is stale. The v1 header (<code>X-OpenVibe-Signature</code>, an HMAC of the body alone, which verifies forever) was retired on 2026-09-28: Events no longer sends it. <code>parseDelivery(raw, headers, secret, { requireV2: true })</code> in <a href="/docs/sdk/events"><code>openvibe-sdk/events</code></a> does all of this; <code>verifyDeliveryV2()</code> checks v2 and the window. The tester below checks v2 the same way, says whether the timestamp is inside the window now, and decides as a receiver that requires v2 does.</p>
-<h2>Verify a delivery</h2>
+<h2 id="verify-delivery">Verify a delivery</h2>
 <form method="post" action="/tools/webhooks/verify" class="stack" id="verify-form">
 <label>Raw body <textarea name="body" rows="8" required spellcheck="false">${values.body || ''}</textarea></label>
 <label>X-OpenVibe-Signature-V2 <input name="signature_v2" value="${values.signature_v2 || ''}" size="80" spellcheck="false" autocomplete="off" placeholder="t=1790000000,v2=…"></label>
@@ -110,7 +112,7 @@ ${got.code ? html`<h2>Exchange it (on your server)</h2>
 <p class="muted small">Without JavaScript the form is sent to Services, which computes the HMAC and forgets the secret. With JavaScript it is computed in your browser and nothing is sent.</p>
 <button type="submit">Verify</button></form>
 <div id="verify-result">${verify ? verifyResult(verify) : ''}</div>
-<h2>Generate a sample delivery</h2>
+<h2 id="sample-delivery">Generate a sample delivery</h2>
 <form method="post" action="/tools/webhooks/sample" class="stack">
 <label>Event type <select name="event_type">${eventTypes.map((t) => html`<option${t === values.event_type ? raw(' selected') : ''}>${t}</option>`)}</select></label>
 <label>Secret to sign with <input type="password" name="secret" value="" autocomplete="off" required></label>

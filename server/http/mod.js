@@ -37,7 +37,7 @@ function modPage({ examplesTag = 'v0.3.0' } = {}) {
 <li><strong>Check its manifest</strong> against the pinned contracts on the <a href="/manifests/validate">manifest validator</a>, which also says which capabilities an install could grant.</li>
 <li><strong>Ask for it</strong> to be installed: open a proposal on <a href="https://openvibe.codes/">OpenVibe.Codes</a>.</li>
 </ol>
-<p class="muted">What waits: today only staff install mods (with the approved capabilities), because how a mod release is signed and how it is reviewed are open decisions for the owner (<a href="/docs/adr/ADR-013">ADR-013</a>, amendment of 2026-09-24). Mods that run their own code also wait for sandboxed hosting. Until then a mod is data plus the scripting each game's own sandbox provides. This page will say when that changes.</p>
+<p class="muted">Only OpenVibe staff can install mods for now. Mod release signing, review and sandboxed hosting are not open yet; until then a mod is data plus the scripting each game's own sandbox provides. This page will say when that changes.</p>
 <h2 id="start">Where to start</h2>
 <ol class="steps">
 <li><a href="/projects">Create a project</a> and add a sandbox app: its sandbox capabilities are approved at once.</li>
