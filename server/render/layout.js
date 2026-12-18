@@ -14,6 +14,7 @@ const ovServe = require('openvibe-shared/serve');
 const fs = require('fs');
 const path = require('path');
 const appIcon = require('openvibe-shared/app-icon');
+const seo = require('openvibe-shared/seo');
 const frame = require('openvibe-shared/frame');
 const shell = require('openvibe-shared/shell');
 const cache = require('openvibe-shared/cache-policy');
@@ -60,6 +61,11 @@ function renderPage(o) {
     const pathNow = o.path || '/';
     const loginNext = encodeURIComponent(pathNow);
     const canonical = `${o.config.baseUrl}${pathNow.split('?')[0]}`;
+    const feedLinks = seo.feedLinkTags({
+        rss: `${String(o.config.baseUrl).replace(/\/+$/, '')}/feed.xml`,
+        atom: `${String(o.config.baseUrl).replace(/\/+$/, '')}/feed.atom`,
+        title: 'OpenVibe.Services releases',
+    });
     const nav = {
         service: 'services',
         apiBase: NETWORK_URL,
@@ -100,6 +106,7 @@ function renderPage(o) {
         footer,
         head: `<meta name="referrer" content="${o.noReferrer ? 'no-referrer' : 'strict-origin-when-cross-origin'}">
 ${appIcon.headTags({ site: 'services' })}
+${feedLinks}
 <link rel="stylesheet" href="${asset('css/services.css')}">
 ${(o.css || []).map((rel) => `<link rel="stylesheet" href="${esc(asset(rel))}">`).join('\n')}
 ${(o.styles || []).map((name) => `<link rel="stylesheet" href="${esc(ovServe.url(name))}">`).join('\n')}

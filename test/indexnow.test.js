@@ -2,7 +2,7 @@
 /**
  * IndexNow (openvibe-shared/indexnow): INDEXNOW_KEY unset → the feature is off (no key route, nothing
  * sent). With a key, the key file is served at /<key>.txt as text/plain and publishing a release pings
- * the engines with the release page, the app page, /updates and the sitemap. A draft never pings.
+ * the engines with the release page, the app page, /updates, the release feeds and the sitemap. A draft never pings.
  */
 const assert = require('assert');
 const manifests = require('../server/domain/manifests');
@@ -67,12 +67,14 @@ const UPDATES = 'https://openvibe.services/updates';
         assert.deepStrictEqual(pings, []);
     });
 
-    await check('a publish pings the release page, the app page, /updates and the sitemap', async () => {
+    await check('a publish pings the release page, the app page, /updates, the feeds and the sitemap', async () => {
         const r = await t.get(`/releases/${release}/publish`, { as: owner, form: {} });
         assert.strictEqual(r.status, 303, r.text);
         assert.ok(pings.includes(`https://openvibe.services/releases/${release}`), JSON.stringify(pings));
         assert.ok(pings.includes(`https://openvibe.services/apps/${app.id}`), JSON.stringify(pings));
         assert.ok(pings.includes(UPDATES), JSON.stringify(pings));
+        assert.ok(pings.includes('https://openvibe.services/feed.xml'), JSON.stringify(pings));
+        assert.ok(pings.includes('https://openvibe.services/feed.atom'), JSON.stringify(pings));
         assert.ok(pings.includes(SITEMAP), JSON.stringify(pings));
     });
 

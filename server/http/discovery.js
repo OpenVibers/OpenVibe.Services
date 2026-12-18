@@ -2,9 +2,9 @@
 
 /**
  * Crawl and machine-readability artifacts (plan T11): GET /robots.txt, GET /sitemap.xml,
- * GET /llms.txt and GET /llms-full.txt, plus the home page's JSON-LD. Every one is built with
- * openvibe-shared/seo — the same toolkit the other OpenVibe sites use — so they say the same things
- * here as everywhere.
+ * GET /llms.txt, GET /llms-full.txt, the public release feeds (GET /feed.xml and GET /feed.atom)
+ * and the home page's JSON-LD. Every one is built with openvibe-shared/seo — the same toolkit the
+ * other OpenVibe sites use — so they say the same things here as everywhere.
  *
  * Public pages only, and never the viewer: the portal, staff console, sign-in and the API are absent
  * from all of them and Disallowed in robots.txt. lastmod is a real timestamp from the site's own
@@ -14,6 +14,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('node:crypto');
 const contracts = require('openvibe-contracts');
 const seo = require('openvibe-shared/seo');
 const cache = require('openvibe-shared/cache-policy');
@@ -37,6 +38,7 @@ const DESCRIPTION = 'The open developer platform of OpenVibe: one console for pr
 // Every rule robots.txt had before this module existed: none of them may quietly disappear.
 const DISALLOW = ['/projects', '/auth/', '/oauth/test-callback', '/staff', '/api/'];
 const RELEASE_LIMIT = 5000;
+const FEED_LIMIT = 100;
 
 // The one line /llms-full.txt says about each fixed public page: a title and what the page serves.
 // These are the pages publicPages() lists (and so the sitemap), so the two cannot name different sets.
@@ -195,6 +197,53 @@ function createDiscoveryRoutes(ctx) {
         return entries;
     }
 
+    // The public release log as RSS and Atom (openvibe-shared/seo.feedXml): published and
+    // deprecated releases only, newest first, with the same fields the public pages show. A
+    // database outage leaves an honest empty feed, never a 500.
+    async function feedItems() {
+        let rows = [];
+        try { rows = await releases.publicFeed(FEED_LIMIT); } catch { rows = []; }
+        return (Array.isArray(rows) ? rows : []).filter((r) => r && r.id && r.published_at).map((r) => {
+            const notes = String(r.notes || '').replace(/\s+/g, ' ').trim();
+            const reason = r.status === 'deprecated' && r.deprecation_reason ? String(r.deprecation_reason).replace(/\s+/g, ' ').trim() : '';
+            const description = [
+                `${r.name} ${r.version}: a ${r.status} ${r.kind} release in the ${r.environment} environment for app ${r.app_id}.`,
+                reason ? `Deprecated: ${reason}` : '',
+                notes ? seo.clip(notes, 400) : '',
+            ].filter(Boolean).join(' ');
+            return {
+                title: `${r.name} ${r.version}`,
+                link: abs(`/releases/${r.id}`),
+                guid: `urn:openvibe.services:release:${r.id}`,
+                description,
+                published: r.published_at,
+                updated: r.deprecated_at || r.published_at,
+            };
+        });
+    }
+
+    async function sendFeed(req, res, format) {
+        const items = await feedItems();
+        const xml = seo.feedXml({
+            title: 'OpenVibe.Services releases',
+            link: abs('/'),
+            description: 'Public releases on OpenVibe.Services, newest first: apps, versions and what shipped.',
+            language: 'en',
+            publisher: { name: SITE_NAME, url: `${site}/` },
+            selfUrl: abs(format === 'rss' ? '/feed.xml' : '/feed.atom'),
+            items,
+        }, { format });
+        const etag = `"${crypto.createHash('sha256').update(xml).digest('hex').slice(0, 32)}"`;
+        res.type(format === 'rss' ? 'application/rss+xml' : 'application/atom+xml')
+            .set('Cache-Control', cache.htmlHeaders({ maxAge: 300 })).set('ETag', etag);
+        const inm = req.headers['if-none-match'];
+        if (inm && String(inm).split(',').some((t) => t.trim() === etag || t.trim() === `W/${etag}`)) return res.status(304).end();
+        return res.send(xml);
+    }
+
+    r.get('/feed.xml', async (req, res) => { await sendFeed(req, res, 'rss'); });
+    r.get('/feed.atom', async (req, res) => { await sendFeed(req, res, 'atom'); });
+
     r.get('/robots.txt', (_req, res) => {
         // The same rules as before, plus the search and AI crawlers the shared kit names by name and
         // the sitemap. Every previous Disallow is kept (DISALLOW).
@@ -212,6 +261,7 @@ function createDiscoveryRoutes(ctx) {
         const machine = [];
         if (firstContract) machine.push({ title: 'Contract JSON Schema', url: abs(`/docs/contracts/${firstContract}.json`), note: 'append .json to any contract page for its schema' });
         if (firstService) machine.push({ title: 'Service OpenAPI', url: abs(`/docs/api/${firstService}.json`), note: 'append .json to any API explorer page for its OpenAPI document' });
+        machine.push({ title: 'Releases feed', url: abs('/feed.xml'), note: `public releases, newest first; Atom at ${abs('/feed.atom')}` });
         // Pages whose Markdown twin answers 404 (llms-twins-probe, 11-03) keep their URL and are marked (HTML).
         res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 3600 })).send(seo.llmsTxt({
             name: SITE_NAME,
@@ -297,4 +347,4 @@ function createDiscoveryRoutes(ctx) {
     return r;
 }
 
-module.exports = { COMMUNITY, CODES_ORIGIN, createDiscoveryRoutes, homeJsonLd, publicPages, dayOf };
+module.exports = { COMMUNITY, CODES_ORIGIN, createDiscoveryRoutes, homeJsonLd, publicPages, dayOf, FEED_LIMIT };
