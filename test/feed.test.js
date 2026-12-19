@@ -54,6 +54,7 @@ const { boot, check, done } = require('./helpers/boot');
             assert.ok(firstAt > 0 && secondAt > firstAt, 'newest public release is first');
             assert.ok(rss.text.includes('urn:openvibe.services:release:' + second) && rss.text.includes('urn:openvibe.services:release:' + first), 'stable guids');
             assert.ok(rss.text.includes('Wed, 02 Dec 2026 11:15:00 GMT'), 'pubDate from the real publication time');
+            assert.strictEqual((rss.text.match(/<author>OpenVibe\.Services<\/author>/g) || []).length, 2, 'every item carries the feed author');
             assert.ok(rss.text.includes('First notes &amp; &lt;escapes&gt;') && rss.text.includes('Use 1.1.0 &amp; later'), 'notes and reasons are XML-escaped');
             for (const absent of [draftId, revokedId, 'draft secret notes', 'revoked secret notes']) assert.ok(!rss.text.includes(absent), `leaked ${absent}`);
         });
@@ -66,7 +67,10 @@ const { boot, check, done } = require('./helpers/boot');
             assert.ok(atom.text.includes('<feed xmlns="http://www.w3.org/2005/Atom"'), 'Atom root');
             const entries = [...atom.text.matchAll(/<entry>[\s\S]*?<\/entry>/g)].map((m) => m[0]);
             assert.strictEqual(entries.length, 2, 'two entries');
-            for (const entry of entries) assert.match(entry, /<updated>\d{4}-\d{2}-\d{2}T[\d:.]+Z<\/updated>/, 'Atom entries carry updated');
+            for (const entry of entries) {
+                assert.match(entry, /<updated>\d{4}-\d{2}-\d{2}T[\d:.]+Z<\/updated>/, 'Atom entries carry updated');
+                assert.ok(entry.includes('<author><name>OpenVibe.Services</name></author>'), 'Atom entries carry an author');
+            }
             const firstEntry = entries.find((e) => e.includes(`https://openvibe.services/releases/${first}`));
             const secondEntry = entries.find((e) => e.includes(`https://openvibe.services/releases/${second}`));
             assert.ok(firstEntry && firstEntry.includes('<updated>2026-12-03T12:30:00.000Z</updated>'), 'a deprecation updates the entry');
@@ -96,6 +100,32 @@ const { boot, check, done } = require('./helpers/boot');
             const llms = await t.get('/llms.txt');
             assert.ok(llms.text.includes('https://openvibe.services/feed.xml'), 'llms.txt names the RSS feed');
             assert.ok(llms.text.includes('https://openvibe.services/feed.atom'), 'llms.txt names the Atom feed');
+        });
+
+        await check('a successful empty query is a stable empty 200; a database failure is 503/no-store', async () => {
+            const realFeed = t.ctx.releases.publicFeed;
+            try {
+                t.ctx.releases.publicFeed = async () => [];
+                const first = await t.get('/feed.xml');
+                assert.strictEqual(first.status, 200);
+                assert.match(first.headers.get('cache-control') || '', /public, max-age=300/);
+                assert.ok(first.text.includes('Thu, 01 Jan 1970 00:00:00 GMT'), 'an empty feed uses the stable epoch date, not the clock');
+                await new Promise((r) => setTimeout(r, 15));
+                const second = await t.get('/feed.xml');
+                assert.strictEqual(second.headers.get('etag'), first.headers.get('etag'), 'an unchanged empty feed keeps its ETag');
+                const atom = await t.get('/feed.atom');
+                assert.ok(atom.text.includes('<updated>1970-01-01T00:00:00.000Z</updated>'), 'an empty Atom feed uses the stable date');
+
+                t.ctx.releases.publicFeed = async () => { throw new Error('database is down'); };
+                const down = await t.get('/feed.xml');
+                assert.strictEqual(down.status, 503, 'a feed database failure is not an empty 200');
+                assert.match(down.headers.get('cache-control') || '', /no-store/, 'the failure is never cached');
+                const downAtom = await t.get('/feed.atom');
+                assert.strictEqual(downAtom.status, 503);
+                assert.match(downAtom.headers.get('cache-control') || '', /no-store/);
+            } finally {
+                t.ctx.releases.publicFeed = realFeed;
+            }
         });
     } finally { await t.close(); }
     done();

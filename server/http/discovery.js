@@ -39,6 +39,8 @@ const DESCRIPTION = 'The open developer platform of OpenVibe: one console for pr
 const DISALLOW = ['/projects', '/auth/', '/oauth/test-callback', '/staff', '/api/'];
 const RELEASE_LIMIT = 5000;
 const FEED_LIMIT = 100;
+// An empty feed's own date: fixed, never the clock, so an unchanged empty feed keeps one ETag.
+const EMPTY_FEED_UPDATED = '1970-01-01T00:00:00.000Z';
 
 // The one line /llms-full.txt says about each fixed public page: a title and what the page serves.
 // These are the pages publicPages() lists (and so the sitemap), so the two cannot name different sets.
@@ -199,10 +201,10 @@ function createDiscoveryRoutes(ctx) {
 
     // The public release log as RSS and Atom (openvibe-shared/seo.feedXml): published and
     // deprecated releases only, newest first, with the same fields the public pages show. A
-    // database outage leaves an honest empty feed, never a 500.
+    // database failure is a 503, never an empty 200 dressed as a healthy feed; an honest empty
+    // 200 is only a successful query with no public releases.
     async function feedItems() {
-        let rows = [];
-        try { rows = await releases.publicFeed(FEED_LIMIT); } catch { rows = []; }
+        const rows = await releases.publicFeed(FEED_LIMIT);
         return (Array.isArray(rows) ? rows : []).filter((r) => r && r.id && r.published_at).map((r) => {
             const notes = String(r.notes || '').replace(/\s+/g, ' ').trim();
             const reason = r.status === 'deprecated' && r.deprecation_reason ? String(r.deprecation_reason).replace(/\s+/g, ' ').trim() : '';
@@ -216,6 +218,7 @@ function createDiscoveryRoutes(ctx) {
                 link: abs(`/releases/${r.id}`),
                 guid: `urn:openvibe.services:release:${r.id}`,
                 description,
+                author: SITE_NAME,
                 published: r.published_at,
                 updated: r.deprecated_at || r.published_at,
             };
@@ -223,14 +226,18 @@ function createDiscoveryRoutes(ctx) {
     }
 
     async function sendFeed(req, res, format) {
-        const items = await feedItems();
+        let items;
+        try { items = await feedItems(); } catch {
+            res.set('Cache-Control', 'no-store');
+            return contracts.http.sendProblem(res, 503, 'feed.unavailable', { detail: 'Release feeds are temporarily unavailable' });
+        }
         const xml = seo.feedXml({
             title: 'OpenVibe.Services releases',
             link: abs('/'),
             description: 'Public releases on OpenVibe.Services, newest first: apps, versions and what shipped.',
             language: 'en',
-            publisher: { name: SITE_NAME, url: `${site}/` },
             selfUrl: abs(format === 'rss' ? '/feed.xml' : '/feed.atom'),
+            ...(items.length ? {} : { updated: EMPTY_FEED_UPDATED }),
             items,
         }, { format });
         const etag = `"${crypto.createHash('sha256').update(xml).digest('hex').slice(0, 32)}"`;
