@@ -42,7 +42,7 @@ function createReleases({ store, outbox, trust, config, indexnow }) {
         const wasPublic = beforeStatus === 'published' || beforeStatus === 'deprecated';
         const isPublic = afterStatus === 'published' || afterStatus === 'deprecated';
         if (!wasPublic && !isPublic) return;
-        const paths = [abs(`/apps/${rel.app_id}`), abs('/updates'), abs('/sitemap.xml')];
+        const paths = [abs(`/apps/${rel.app_id}`), abs('/updates'), abs('/feed.xml'), abs('/feed.atom'), abs('/sitemap.xml')];
         // The release page itself is indexable only while published; ping it when it became or
         // stopped being published, so an engine picks it up or drops it.
         if (beforeStatus === 'published' || afterStatus === 'published') paths.unshift(abs(`/releases/${rel.id}`));
@@ -74,6 +74,14 @@ function createReleases({ store, outbox, trust, config, indexnow }) {
     // Light rows for the sitemap (http/discovery.js): no trust lookup per row, no N+1. Only the two
     // non-draft statuses the public pages render; drafts, revoked and private releases never appear.
     const publicIndex = async (limit = 5000) => await db.prepare("SELECT id, app_id, status, published_at FROM releases WHERE status IN ('published', 'deprecated') ORDER BY published_at DESC LIMIT ?").all(limit);
+    // Light rows for the public release feeds (http/discovery.js): the same public statuses as the
+    // sitemap and pages, newest first, with the public fields a feed entry names. Never drafts or
+    // revoked releases, whose notes and history stay private.
+    const publicFeed = async (limit = 100) => await db.prepare(
+        `SELECT id, app_id, environment, kind, name, version, status, notes, published_at, deprecated_at, deprecation_reason
+         FROM releases WHERE status IN ('published', 'deprecated') AND published_at IS NOT NULL
+         ORDER BY published_at DESC, id DESC LIMIT ?`,
+    ).all(limit);
     const log = async (releaseId) => (await db.prepare('SELECT action, actor, at, detail FROM release_log WHERE release_id = ? ORDER BY id').all(releaseId))
         .map((l) => ({ ...l, detail: JSON.parse(l.detail || '{}') }));
 
@@ -244,7 +252,7 @@ function createReleases({ store, outbox, trust, config, indexnow }) {
         return out;
     }
 
-    return { get, manifestOf, listForApp, listForProject, recentPublic, publicIndex, log, createDraft, publish, deprecate, revoke, retireProject, manageRole };
+    return { get, manifestOf, listForApp, listForProject, recentPublic, publicIndex, publicFeed, log, createDraft, publish, deprecate, revoke, retireProject, manageRole };
 }
 
 module.exports = { createReleases, ReleaseError, manageRole, RANK };
