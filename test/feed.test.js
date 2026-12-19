@@ -54,7 +54,7 @@ const { boot, check, done } = require('./helpers/boot');
             assert.ok(firstAt > 0 && secondAt > firstAt, 'newest public release is first');
             assert.ok(rss.text.includes('urn:openvibe.services:release:' + second) && rss.text.includes('urn:openvibe.services:release:' + first), 'stable guids');
             assert.ok(rss.text.includes('Wed, 02 Dec 2026 11:15:00 GMT'), 'pubDate from the real publication time');
-            assert.strictEqual((rss.text.match(/<author>OpenVibe\.Services<\/author>/g) || []).length, 2, 'every item carries the feed author');
+            assert.ok(!rss.text.includes('<author>'), 'RSS 2.0 items omit the author field (it expects an email)');
             assert.ok(rss.text.includes('First notes &amp; &lt;escapes&gt;') && rss.text.includes('Use 1.1.0 &amp; later'), 'notes and reasons are XML-escaped');
             for (const absent of [draftId, revokedId, 'draft secret notes', 'revoked secret notes']) assert.ok(!rss.text.includes(absent), `leaked ${absent}`);
         });

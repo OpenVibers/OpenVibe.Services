@@ -203,7 +203,7 @@ function createDiscoveryRoutes(ctx) {
     // deprecated releases only, newest first, with the same fields the public pages show. A
     // database failure is a 503, never an empty 200 dressed as a healthy feed; an honest empty
     // 200 is only a successful query with no public releases.
-    async function feedItems() {
+    async function feedItems(format) {
         const rows = await releases.publicFeed(FEED_LIMIT);
         return (Array.isArray(rows) ? rows : []).filter((r) => r && r.id && r.published_at).map((r) => {
             const notes = String(r.notes || '').replace(/\s+/g, ' ').trim();
@@ -218,7 +218,8 @@ function createDiscoveryRoutes(ctx) {
                 link: abs(`/releases/${r.id}`),
                 guid: `urn:openvibe.services:release:${r.id}`,
                 description,
-                author: SITE_NAME,
+                // Atom entries need an author name; RSS 2.0's <author> is an email address, so omit it there.
+                ...(format === 'atom' ? { author: SITE_NAME } : {}),
                 published: r.published_at,
                 updated: r.deprecated_at || r.published_at,
             };
@@ -227,7 +228,7 @@ function createDiscoveryRoutes(ctx) {
 
     async function sendFeed(req, res, format) {
         let items;
-        try { items = await feedItems(); } catch {
+        try { items = await feedItems(format); } catch {
             res.set('Cache-Control', 'no-store');
             return contracts.http.sendProblem(res, 503, 'feed.unavailable', { detail: 'Release feeds are temporarily unavailable' });
         }
