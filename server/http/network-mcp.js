@@ -149,7 +149,23 @@ function chatArchiveQuery(args) {
 const result = (id, value) => ({ jsonrpc: '2.0', id, result: value });
 const error = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 const validId = (id) => typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id));
-const toolText = (value) => { const s = JSON.stringify(value, null, 2); return s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}\n… (cut; the whole answer is in structuredContent)` : s; };
+/**
+ * Legacy MCP content text. A cut JSON string is not usable (it loses cursors and later items), so an oversized
+ * answer falls back to compact JSON, and if that is still too long to a valid JSON envelope pointing at
+ * structuredContent. Tools whose legal result can be larger than the generic text budget (the public archive page)
+ * pass `whole`, which keeps the complete compact JSON text.
+ */
+const toolText = (value, { compact = false, whole = false } = {}) => {
+    const s = compact ? JSON.stringify(value) : JSON.stringify(value, null, 2);
+    if (whole || s.length <= MAX_TEXT) return s;
+    const c = JSON.stringify(value);
+    if (c.length <= MAX_TEXT) return c;
+    return JSON.stringify({
+        truncated: true,
+        note: `The answer is larger than ${MAX_TEXT} characters; read structuredContent for the whole answer.`,
+        preview: c.slice(0, MAX_TEXT - 240),
+    });
+};
 const fail = (id, message) => result(id, { content: [{ type: 'text', text: message }], isError: true });
 
 function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Date.now(), log = console, runCode } = {}) {
@@ -364,7 +380,9 @@ function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Da
             if (name === 'chat_archive_search') {
                 const out = await callChatArchiveSearch(args);
                 if (out.error) return fail(id, out.error);
-                return result(id, { content: [{ type: 'text', text: toolText(out.value) }], structuredContent: out.value, isError: false });
+                // A legal 50+ message page is larger than MAX_TEXT: keep the legacy text complete, valid JSON so its
+                // nextCursor and every permalink survive (modern clients also get structuredContent).
+                return result(id, { content: [{ type: 'text', text: toolText(out.value, { compact: true, whole: true }) }], structuredContent: out.value, isError: false });
             }
         } catch (err) {
             log.warn && log.warn(`[network-mcp] ${name}: ${String((err && err.message) || err).slice(0, 200)}`);

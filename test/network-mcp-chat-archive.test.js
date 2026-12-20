@@ -27,6 +27,14 @@ async function fakeFetch(url, opts = {}) {
         if (q === 'badjson') return new Response('not json', { status: 200, headers: { 'content-type': 'text/plain' } });
         if (q === 'fail') return json({ ok: false, error: 'Archive unavailable' }, 503);
         if (q === 'huge') return new Response('x'.repeat(300 * 1024), { status: 200, headers: { 'content-type': 'application/json' } });
+        if (q === 'many') return json({
+            ok: true,
+            messages: Array.from({ length: 50 }, (_, i) => ({
+                ref: `m${i}`, source: 'chat', scope: 'global', author: { name: 'alex' },
+                text: `refund please ${'refund '.repeat(60)}${i}`, timestamp: '2026-12-17T10:00:00.000Z', editedAt: null, replyToRef: null,
+            })),
+            nextCursor: 'cur_50',
+        });
         return json({
             ok: true,
             messages: [
@@ -58,6 +66,18 @@ async function fakeFetch(url, opts = {}) {
         assert.strictEqual(Object.hasOwn(tool.inputSchema.properties, 'channel'), false, 'no Live channel filter is offered');
         assert.deepStrictEqual(tool.inputSchema.dependentRequired, { channelSlug: ['serverSlug'], relayChannel: ['platform'] });
         assert.deepStrictEqual(tool.inputSchema.dependentSchemas, { relayChannel: { required: ['scope', 'platform'], properties: { scope: { const: 'relay' } } } });
+
+        // A legal 50-message page can be larger than the generic text budget: legacy text must stay complete valid
+        // JSON so its cursor and later permalinks are not lost.
+        const manyLegacy = await call({ q: 'many' });
+        assert.strictEqual(manyLegacy.isError, false, JSON.stringify(manyLegacy));
+        assert.ok(manyLegacy.content[0].text.length > 20000, 'the fixture is larger than the generic text budget');
+        const legacyMany = JSON.parse(manyLegacy.content[0].text);
+        assert.strictEqual(legacyMany.messages.length, 50, 'every message is in the legacy text');
+        assert.strictEqual(legacyMany.nextCursor, 'cur_50', 'paging survives in the legacy text');
+        assert.strictEqual(legacyMany.messages[49].permalink, 'https://openvibe.chat/logs/m/m49', 'later permalinks survive');
+        assert.strictEqual(manyLegacy.structuredContent.messages.length, 50);
+        assert.strictEqual(manyLegacy.structuredContent.nextCursor, 'cur_50');
 
         const ok = await call({ q: 'refund', scope: 'relay', platform: 'rs', relayChannel: '1234', limit: 5 }, { authorization: 'Bearer tok-person-0123456789' });
         assert.strictEqual(ok.isError, false, JSON.stringify(ok));
@@ -130,6 +150,15 @@ async function fakeFetch(url, opts = {}) {
         const modernBody = await modern.json();
         assert.deepStrictEqual([modern.status, modernBody.result.resultType, modernBody.result.isError], [200, 'complete', false]);
         assert.strictEqual(modernBody.result.structuredContent.messages[0].permalink, 'https://openvibe.chat/logs/m/c42');
+        const builtMany = mcpKit.modernRequest({ id: 51, method: 'tools/call', params: { name: 'chat_archive_search', arguments: { q: 'many' } }, clientInfo: { name: 'test', version: '1' } });
+        const modernMany = await fetch(`${base}/mcp`, { method: 'POST', headers: { ...builtMany.headers }, body: JSON.stringify(builtMany.body) });
+        const modernManyBody = await modernMany.json();
+        assert.deepStrictEqual([modernMany.status, modernManyBody.result.resultType, modernManyBody.result.isError], [200, 'complete', false]);
+        const modernManyText = JSON.parse(modernManyBody.result.content[0].text);
+        assert.strictEqual(modernManyText.messages.length, 50, 'modern text carries the complete page too');
+        assert.strictEqual(modernManyText.nextCursor, 'cur_50');
+        assert.strictEqual(modernManyText.messages[49].permalink, 'https://openvibe.chat/logs/m/m49');
+        assert.deepStrictEqual([modernManyBody.result.structuredContent.messages.length, modernManyBody.result.structuredContent.nextCursor], [50, 'cur_50']);
 
         // A failing Chat agent manifest is never consulted for the archive: the canonical host comes from the frame.
         const manifestDownCalls = [];
