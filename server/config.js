@@ -81,6 +81,11 @@ function loadConfig(env = process.env) {
             internalUrl: trim(env.OV_NETWORK_INTERNAL_URL || 'http://127.0.0.1:4000'),
             issuer: trim(env.OV_NETWORK_ISSUER || networkUrl),
         },
+        // Term registry for /glossary (plan-link-graph-1218 piece 7): Network's public GET /api/v1/terms.
+        glossary: {
+            termsUrl: trim(env.SERVICES_TERMS_URL || `${trim(env.OV_NETWORK_INTERNAL_URL || 'http://127.0.0.1:4000')}/api/v1/terms`),
+            timeoutMs: Math.max(500, int(env.SERVICES_TERMS_TIMEOUT_MS, 4000)),
+        },
         // The audience a token for Services' API carries (the index and the release API).
         audience: env.SERVICES_AUDIENCE || 'openvibe.services',
         oauth: {

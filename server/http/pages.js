@@ -226,7 +226,47 @@ ${Array.isArray(status.notYet) ? html`<h3>Not yet</h3><ul>${status.notYet.map((w
         };
     }
 
-    return { home: homeView, updates, mod, policy, policyRfc, policyCompatibility, policyLicensing, policyTransparency };
+    // The OpenVibe terms whose official page lives on OpenVibe.Services (plan-link-graph-1218 piece 7).
+    // The network registry answers or the page shows the honest empty state; never invented terms.
+    async function glossaryPage() {
+        const g = await ctx.glossary.get();
+        const ttl = ctx.glossary.cacheTtlMs(g);
+        const terms = Array.isArray(g.terms) ? g.terms : [];
+        const site = String(config.baseUrl || 'https://openvibe.services').replace(/\/+$/, '');
+        const description = 'OpenVibe.Services glossary: the OpenVibe sites, tools and developer-platform terms whose official page lives on OpenVibe.Services, each with a plain summary and its registry page.';
+        const jsonLd = [{
+            '@context': 'https://schema.org',
+            '@type': 'DefinedTermSet',
+            '@id': `${site}/glossary#termset`,
+            name: 'OpenVibe.Services glossary',
+            url: `${site}/glossary`,
+            description,
+            ...(terms.length ? {
+                hasDefinedTerm: terms.map((t) => ({
+                    '@type': 'DefinedTerm',
+                    '@id': `${site}/glossary#${encodeURIComponent(t.id)}`,
+                    name: t.label,
+                    description: t.summary,
+                    url: t.url,
+                    ...(t.sameAs ? { sameAs: t.sameAs } : {}),
+                })),
+            } : {}),
+        }];
+        return {
+            index: true,
+            cache: !g.fallback && ttl > 0 ? PUBLIC_CACHE : null,
+            title: 'Glossary',
+            description,
+            crumbs: [{ label: 'Glossary' }],
+            jsonLd,
+            body: html`<h1>OpenVibe.Services glossary</h1>
+<p class="muted">The OpenVibe terms whose official page lives on OpenVibe.Services, straight from the network term registry: each with a plain summary and the page it names.</p>
+${terms.length ? html`<ul class="cards">${terms.map((t) => html`<li><a href="${t.url}" rel="noopener"><strong>${t.label}</strong></a><span>${t.summary}</span></li>`)}</ul>` : html`<p class="muted">The glossary is being rebuilt from the OpenVibe term registry. Try again in a few minutes.</p>`}
+<p class="muted small">Also as JSON at <a href="/api/glossary"><code>/api/glossary</code></a>${g.version ? html` · registry version ${g.version}` : ''} · every OpenVibe site is listed at <a href="https://openvibe.network/glossary" rel="noopener">openvibe.network/glossary</a>.</p>`,
+        };
+    }
+
+    return { home: homeView, updates, mod, policy, policyRfc, policyCompatibility, policyLicensing, policyTransparency, glossary: glossaryPage };
 }
 
 function createPageRoutes(ctx) {
@@ -254,6 +294,7 @@ function createPageRoutes(ctx) {
     r.get('/policy/compatibility', (req, res) => page(req, res, views.policyCompatibility()));
     r.get('/policy/licensing', (req, res) => page(req, res, views.policyLicensing()));
     r.get('/policy/transparency', (req, res) => page(req, res, views.policyTransparency()));
+    r.get('/glossary', async (req, res) => page(req, res, await views.glossary()));
 
     // ── Public release pages ────────────────────────────────
     const APP_ID_RE = /^app_[0-9A-HJKMNP-TV-Z]{26}$/;

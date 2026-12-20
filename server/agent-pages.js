@@ -57,6 +57,7 @@ function createAgentPages(ctx) {
         if (path === '/policy/compatibility') return twin(pages.policyCompatibility(), path);
         if (path === '/policy/licensing') return twin(pages.policyLicensing(), path);
         if (path === '/policy/transparency') return twin(pages.policyTransparency(), path);
+        if (path === '/glossary') return twin(await pages.glossary(), path);
         if (path === '/docs') return twin(docs.index(), path);
         if (path === '/docs/api') return twin(docs.apiExplorer(), path);
         if (DOCS_ROUTER_RE.test(path)) {

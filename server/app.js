@@ -54,6 +54,7 @@ const { createToolRoutes } = require('./http/tools');
 const { createPageRoutes } = require('./http/pages');
 const { createPortalRoutes, createReleaseActionRoutes } = require('./http/portal');
 const { createApi } = require('./http/api');
+const { createGlossary, createGlossaryApiRoutes } = require('./http/glossary');
 const openapi = require('./http/openapi');
 const { createServicesReadiness, registerServicesGauges } = require('./observability');
 const { createActorLimits } = require('./http/actor-limits');
@@ -118,7 +119,16 @@ async function createApp(opts = {}) {
     Object.defineProperty(config, 'modelExplorer', { enumerable: true, configurable: true, get: () => aiConfig.get('model_explorer') });
     Object.defineProperty(config, 'modelCatalogSource', { enumerable: true, configurable: true, get: () => aiConfig.get('model_catalog_source') });
     if (config.playground) Object.defineProperty(config.playground, 'ai', { enumerable: true, configurable: true, get: () => aiConfig.get('ai_playground') });
-    const ctx = { config, store, docs, keys, sso, network, outbox, trust, releases, playground, archiver, limits, indexnow, authorities, tokens, index, apiAuth, control, log, aiConfig };
+    // /glossary and /api/glossary (plan-link-graph-1218 piece 7): terms whose official page lives on Services,
+    // from Network's term registry. Created once per app, cached in process, inert when Network is unavailable.
+    const glossary = opts.glossary || createGlossary({
+        fetchImpl: fetchImpl || globalThis.fetch,
+        termsUrl: config.glossary.termsUrl,
+        timeoutMs: config.glossary.timeoutMs,
+        now: store.now,
+        log,
+    });
+    const ctx = { config, store, docs, keys, sso, network, outbox, trust, releases, playground, archiver, limits, indexnow, authorities, tokens, index, apiAuth, control, log, aiConfig, glossary };
 
     const app = express();
     app.disable('x-powered-by');
@@ -262,6 +272,7 @@ async function createApp(opts = {}) {
 
     // ── API ─────────────────────────────────────────────────
     app.use('/api/v1', createApi(ctx));
+    app.use(createGlossaryApiRoutes({ glossary: ctx.glossary }));
     app.use('/api', (req, res) => contracts.http.sendProblem(res, 404, 'route.not_found', { detail: 'No such API route', ctx: req.ov }));
 
     // ── Pages ───────────────────────────────────────────────

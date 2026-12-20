@@ -70,6 +70,7 @@ const PAGE_TEXT = {
     '/policy/compatibility': ['Compatibility and deprecation', 'ADR-002 and ADR-016 as published, with the current deprecations.'],
     '/policy/licensing': ['Licensing', 'What each package Services runs is licensed under.'],
     '/policy/transparency': ['Transparency', 'What Services stores, what it does not, and what works today.'],
+    '/glossary': ['Glossary', 'The OpenVibe terms whose official page lives on OpenVibe.Services, from the network term registry.'],
 };
 
 /** "2026-09-28" or "2026-09-28T12:00:00Z" as YYYY-MM-DD; null when the value is unusable. */
@@ -128,6 +129,7 @@ function publicPages({ docs }) {
         { path: '/policy/compatibility', changefreq: 'monthly', priority: 0.4 },
         { path: '/policy/licensing', changefreq: 'monthly', priority: 0.4 },
         { path: '/policy/transparency', changefreq: 'monthly', priority: 0.4 },
+        { path: '/glossary', changefreq: 'weekly', priority: 0.6 },
     ];
     for (const c of docs.contracts) pages.push({ path: c.href, changefreq: 'monthly', priority: c.latest ? 0.4 : 0.2 });
     for (const c of docs.capabilities) pages.push({ path: `/docs/capabilities/${c.id}`, changefreq: 'monthly', priority: 0.4 });
@@ -283,6 +285,7 @@ function createDiscoveryRoutes(ctx) {
                 { title: 'Start here', links: [
                     { title: 'The developer platform', url: abs('/'), note: 'what the platform is for and how an account becomes an integration' },
                     { title: 'Reference documentation', url: abs('/docs'), note: 'generated from the pinned contracts and SDK' },
+                    { title: 'Glossary', url: abs('/glossary'), note: 'the OpenVibe terms whose official page lives on OpenVibe.Services; JSON at /api/glossary' },
                 ] },
                 { title: 'Reference', links: [
                     { title: 'API explorer', url: abs('/docs/api'), note: 'each service\'s OpenAPI document, per page as .json' },
