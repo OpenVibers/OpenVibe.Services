@@ -61,8 +61,8 @@ function createDocsViews(ctx) {
     function index() {
         const grantable = docs.capabilities.filter((c) => c.grantable).length;
         return {
-            title: 'Docs',
-            description: `OpenVibe platform reference generated from openvibe-contracts v${docs.contractsVersion} and openvibe-sdk v${docs.sdkVersion}.`,
+            title: 'Developer Docs & API Reference',
+            description: `OpenVibe platform reference generated from openvibe-contracts v${docs.contractsVersion} and openvibe-sdk v${docs.sdkVersion}: APIs, contracts, capabilities, events and the SDK.`,
             crumbs: [{ label: 'Docs' }],
             body: html`<h1>Platform reference</h1>
 <details class="docs-about"><summary>Versions and how this reference is made</summary>${versions()}
@@ -94,7 +94,7 @@ npm install https://codeload.github.com/OpenVibers/OpenVibe.Contracts/tar.gz/ref
 
     function apiExplorer() {
         return {
-            title: 'API explorer',
+            title: 'API Explorer: Every Route, Live',
             description: `Every OpenVibe service route the contracts describe, with its capabilities and schemas: ${apiIndex.length} OpenAPI 3.1 documents.`,
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'API explorer' }],
             body: html`<h1>API explorer</h1>${versions()}
@@ -137,7 +137,7 @@ ${op['x-openvibe-input'] && !op.requestBody ? html`<dt>Input</dt><dd>${schemaLin
 <details><summary>Description</summary>${markdown(op.description)}</details></section>`;
         };
         return {
-            title: `${s.name} API`,
+            title: `${s.name} API Reference`,
             description: `${s.operations} routes of ${s.name} with their capabilities and schemas (OpenAPI 3.1 from openvibe-contracts v${docs.contractsVersion}).`,
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'API explorer', href: '/docs/api' }, { label: s.name }],
             body: html`<h1>${s.name} API</h1>${versions()}
@@ -171,7 +171,8 @@ function createDocsRoutes(ctx) {
     // ── Contracts ───────────────────────────────────────────
     r.get('/contracts', (req, res) => {
         page(req, res, {
-            title: 'Contracts',
+            title: 'API Contracts Catalog',
+            description: 'Every versioned API contract in openvibe-contracts: permanent ids, schemas, capabilities and events, with compatibility and deprecation policy.',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Contracts' }],
             body: html`<h1>Contracts</h1>${versions()}
 <p>A contract id is permanent. Minor versions only add optional fields; a breaking change is a new major with a deprecation window (<a href="/policy/compatibility">policy</a>).</p>
@@ -240,7 +241,8 @@ contracts.validate('${c.id}@${major}', value);   // { valid, errors: [{ path, me
         const onlyGrantable = req.query.grantable === '1';
         const list = docs.capabilities.filter((c) => (!filter || c.owner === filter) && (!onlyGrantable || c.grantable));
         page(req, res, {
-            title: 'Capabilities',
+            title: 'Capabilities & Scopes',
+            description: 'A capability is an action an app may invoke: every capability on the network, its owner and visibility, and which rows a project can be granted.',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Capabilities' }],
             body: html`<h1>Capabilities</h1>${versions()}
 <p>A capability is an action a principal may invoke, checked at the owning service against the token's grants. <strong>Highlighted rows can be granted to apps</strong>: only active capabilities whose visibility is <code>public</code> (or <code>partner</code>, when staff put one in a project's allowance). <code>first-party</code> and <code>internal</code> capabilities are never granted to apps.</p>
@@ -305,7 +307,7 @@ ${apiDocs.has(c.owner) ? html`<p><a href="/docs/api/${c.owner}#cap-${c.id}">Thes
         } catch (err) { failed = err.message; }
         send(res, 200, {
             index: true, cache: cache.htmlHeaders({ maxAge: 60 }), viewer: req.viewer, config, path: req.originalUrl,
-            title: 'The update system',
+            title: 'Update System: The Network Changelog Feed',
             description: 'How every OpenVibe site shows what shipped: the network changelog feed, the data-ov-shipped markup and the openvibe-shared / openvibe-sdk helpers.',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Update system' }],
             body: html`<h1>The update system</h1>
@@ -344,7 +346,8 @@ await mountFrame({ service: 'myapp', shipped: false });   // without it</code></
     const payloadIds = new Set(require('openvibe-contracts').catalog.filter((c) => String(c.schema || '').startsWith('events/payloads/')).map((c) => c.id));
     r.get('/events', (req, res) => {
         page(req, res, {
-            title: 'Event types',
+            title: 'Event Types & Webhooks Reference',
+            description: 'Every event type a service produces and consumes, with payload contracts, signed webhook delivery and the envelope format.',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Events' }],
             body: html`<h1>Event types</h1>${versions()}
 <p>Every event type a service manifest declares it produces, and who declares they consume it. Events travel as <a href="/docs/contracts/events.event-envelope">events.event-envelope@1</a>; deliveries are signed (<a href="/tools/webhooks">webhook tester</a>). Each event's payload has its own contract where one is published (named after the event type, version = the envelope's <code>version</code>).</p>
@@ -370,7 +373,8 @@ ${table(['Event type', 'Payload', 'Produced by', 'Consumed by'], docs.events.map
         });
         send(res, problem ? 502 : 200, {
             index: true, cache: cache.htmlHeaders({ maxAge: 30 }), viewer: req.viewer, config, path: req.originalUrl,
-            title: 'Services',
+            title: 'Service Registry: Every OpenVibe Service',
+            description: 'Every service on the OpenVibe network as the registry reports it: status, domains, health checks and capabilities.',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Services' }],
             body: html`<h1>Service registry</h1>
 <p>As OpenVibe.Network's registry reports it (<code>GET /api/v1/registry/services</code>), fetched at most every ${Math.round(config.registryTtlMs / 1000)} s. Health is Network's own check with the time it ran; a stale or missing check reads <em>unknown</em>, never up.</p>
@@ -398,7 +402,8 @@ ${table(['Service', 'Status (manifest)', 'Domains'], docs.services.map((s) => [h
         const families = [...new Set(api.map((t) => t.family))].sort();
         send(res, problem && !list ? 502 : 200, {
             index: true, cache: cache.htmlHeaders({ maxAge: 60 }), viewer: req.viewer, config, path: req.originalUrl,
-            title: 'Tools API',
+            title: 'Tools API: Call OpenVibe Tools from Code',
+            description: 'Call OpenVibe.Tools from code: direct and job tools over one API, with access tiers, OpenAPI and the SDK.',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Tools' }],
             body: html`<h1>Tools API</h1>
 <p>${api.length} tools on <a href="https://openvibe.tools">OpenVibe.Tools</a> can be called from code: <code>POST https://openvibe.tools/api/v1/tools/{id}/run</code> (capability <code>tools.tool.run</code>; anonymous calls run on the lowest tier), long work as jobs at <code>/api/v1/jobs/{id}</code>. OpenAPI: <a href="https://openvibe.tools/api/v1/openapi.json">openapi.json</a> · guide: <a href="https://openvibe.tools/developers">openvibe.tools/developers</a> · SDK: <code>openvibe-sdk/tools</code>.</p>
@@ -432,7 +437,8 @@ ${families.map((f) => html`<h2>${f}</h2>${table(['Tool', 'Runs as', 'Access', 'I
         const p = policy;
         send(res, problem && !p ? 502 : 200, {
             index: true, cache: PUBLIC_CACHE, viewer: req.viewer, config, path: req.originalUrl,
-            title: 'Billing policy',
+            title: 'Billing Policy: How Money Moves',
+            description: 'How money moves on OpenVibe: Vibes and OpenCoins, rates, fees, withdrawability and currencies, read live from the billing policy.',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Billing' }],
             body: html`<h1>Billing policy</h1>
 <p>How money moves on OpenVibe, as <a href="https://billing.openvibe.network/policy">billing.openvibe.network/policy</a> states it for everyone. The numbers below are Billing's <a href="https://billing.openvibe.network/policy.json"><code>/policy.json</code></a>, read from the rates the ledger charges, fetched at most every 5 minutes. Apps that take payments or show balances should link to that page rather than restate it.</p>
@@ -473,7 +479,7 @@ ${table(['Rule', 'Value'], [
         const rest = docs.capabilities.filter((c) => c.grantable && !covered.has(c.owner));
         const owners = [...new Set(rest.map((c) => c.owner))].sort();
         page(req, res, {
-            title: 'Limits and tiers',
+            title: 'API Limits, Quotas & Usage Tiers',
             description: 'What an OpenVibe project may do in sandbox and production, as the services that enforce it answer.',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Limits' }],
             body: html`<h1>Limits and tiers</h1>
@@ -503,7 +509,7 @@ ${table(['Owner', 'Capabilities (quota class)'], owners.map((o) => [code(o), htm
     r.get('/export', (req, res) => {
         const x = config.export;
         page(req, res, {
-            title: 'Project export',
+            title: 'Export Your Project Data (JSON & ZIP)',
             description: 'What an OpenVibe project export holds: the metadata JSON and the full archive (configuration, modules, objects, events).',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Project export' }],
             body: html`<h1>Project export</h1>
@@ -535,7 +541,8 @@ ${table(['File', 'What it holds'], [
     // ── SDK ─────────────────────────────────────────────────
     r.get('/sdk', (req, res) => {
         page(req, res, {
-            title: 'SDK reference',
+            title: 'SDK Reference for Browser & Server',
+            description: 'The openvibe-sdk reference: every public module for browser and server apps, with its declarations and types file.',
             crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'SDK' }],
             body: html`<h1>openvibe-sdk v${docs.sdkVersion}</h1>${versions()}
 <p><strong>If a capability is not in the SDK, it is not public.</strong> Apps call services through the SDK; a route with no SDK wrapper is internal and can change without notice.</p>
