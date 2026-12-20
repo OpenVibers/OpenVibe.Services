@@ -97,6 +97,12 @@ async function fakeFetch(url, opts = {}) {
             [{ q: 'hello', channel: 'alice' }, 'an unknown field is refused'],
             [{ q: 'hello', ignored: 'x' }, 'an unknown field is refused'],
             [{ q: 'hello', scope: 42 }, 'a field of the wrong type is refused'],
+            [{ q: 'hello', scope: null }, 'explicit null is a wrong type, not an omission'],
+            [{ q: 'hello', order: false }, 'explicit false is a wrong type, not an omission'],
+            [{ q: 'hello', roomSlug: null }, 'explicit null roomSlug is refused'],
+            [{ q: 'hello', limit: null }, 'explicit null limit is refused'],
+            [{ q: 'hello', platform: false }, 'explicit false platform is refused'],
+            [{ q: 'hello', relayChannel: true }, 'a boolean relayChannel is refused'],
         ]) {
             const out = await call(args);
             assert.strictEqual(out.isError, true, why);
@@ -124,6 +130,26 @@ async function fakeFetch(url, opts = {}) {
         const modernBody = await modern.json();
         assert.deepStrictEqual([modern.status, modernBody.result.resultType, modernBody.result.isError], [200, 'complete', false]);
         assert.strictEqual(modernBody.result.structuredContent.messages[0].permalink, 'https://openvibe.chat/logs/m/c42');
+
+        // A failing Chat agent manifest must not hide the healthy archive: the canonical host comes from the frame.
+        const manifestDownCalls = [];
+        const manifestDownFetch = async (url, opts = {}) => {
+            manifestDownCalls.push(String(url));
+            const u = new URL(url);
+            if (u.host === 'openvibe.chat' && u.pathname === '/.well-known/agent.json') return json({ error: 'manifest down' }, 503);
+            return fakeFetch(url, opts);
+        };
+        const app2 = express().use(createNetworkMcp({ config: { network: { url: 'https://openvibe.network' } }, fetchImpl: manifestDownFetch, log: { warn() {} } }));
+        const server2 = await new Promise((resolve) => { const s = http.createServer(app2).listen(0, '127.0.0.1', () => resolve(s)); });
+        try {
+            const base2 = `http://127.0.0.1:${server2.address().port}`;
+            const r = await fetch(`${base2}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'chat_archive_search', arguments: { q: 'refund' } } }) });
+            const out = await r.json();
+            assert.strictEqual(out.result.isError, false, JSON.stringify(out));
+            assert.strictEqual(out.result.structuredContent.messages[0].permalink, 'https://openvibe.chat/logs/m/c42');
+            assert.ok(manifestDownCalls.includes('https://openvibe.chat/.well-known/agent.json'), 'the manifest was attempted');
+            assert.ok(manifestDownCalls.some((u) => u.startsWith('https://openvibe.chat/api/v1/archive/search?q=refund')), 'the healthy archive was still reached');
+        } finally { server2.close(); }
         console.log('network mcp chat archive: ok');
     } finally {
         server.close();

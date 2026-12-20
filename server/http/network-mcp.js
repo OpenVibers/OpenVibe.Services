@@ -124,7 +124,7 @@ function chatArchiveQuery(args) {
     const clean = { q: args.q.trim() };
     for (const key of CHAT_ARCHIVE_OPTIONAL) {
         const value = args[key];
-        if (value === undefined || value === null || value === false) continue;
+        if (value === undefined) continue;   // genuine omission; explicit null/false are wrong types, never dropped
         if (key === 'limit') {
             if (!Number.isInteger(value) || value < 1 || value > 200) return { error: 'limit must be an integer from 1 to 200.' };
             clean.limit = value;
@@ -290,7 +290,11 @@ function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Da
     async function callChatArchiveSearch(args) {
         const parsed = chatArchiveQuery(args);
         if (parsed.error) return { error: parsed.error };
-        const site = await siteOf('chat');
+        // Use Chat's canonical host from the Network frame, independent of its agent manifest: a manifest outage
+        // must not hide a healthy archive behind a 404 on /.well-known/agent.json.
+        const list = await sites();
+        const site = list.find((s) => s.host === 'openvibe.chat' || s.host === 'www.openvibe.chat' || s.origin === 'https://openvibe.chat')
+            || list.find((s) => s.id === 'chat');
         if (!site) return { error: 'Chat is not an open site in the network list.' };
         const search = new URLSearchParams();
         for (const key of ['q', ...CHAT_ARCHIVE_OPTIONAL]) if (parsed.query[key] !== undefined) search.append(key, String(parsed.query[key]));
