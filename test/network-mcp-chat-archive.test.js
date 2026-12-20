@@ -1,0 +1,131 @@
+'use strict';
+// Plan-public-chat-1218 piece 4: the public archive search MCP tool on the network server. It is anonymous,
+// only calls the Chat origin from the Network frame, validates the archive filters before asking, refuses
+// unknown fields, and returns each public message with a citable /logs/m/<ref> permalink.
+//   node test/network-mcp-chat-archive.test.js
+const assert = require('assert');
+const http = require('http');
+const express = require('express');
+const { createNetworkMcp, TOOLS } = require('../server/http/network-mcp');
+
+const calls = [];
+const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+async function fakeFetch(url, opts = {}) {
+    calls.push({ url: String(url), opts });
+    const u = new URL(url);
+    if (u.href === 'https://openvibe.network/api/frame') return json({ nav: [{ url: 'https://openvibe.chat/' }, { url: 'https://openvibe.deals/' }] });
+    if (u.host === 'openvibe.chat' && u.pathname === '/.well-known/agent.json') {
+        return json({ id: 'chat', name: 'OpenVibe.Chat', purpose: 'Chat.', home: 'https://openvibe.chat', api: '/api/v1' });
+    }
+    if (u.host === 'openvibe.deals' && u.pathname === '/.well-known/agent.json') {
+        return json({ id: 'deals', name: 'OpenVibe.Deals', purpose: 'Deals.', home: 'https://openvibe.deals', api: '/api/v1', openapi: 'https://openvibe.deals/openapi.json' });
+    }
+    if (u.origin === 'https://openvibe.chat' && u.pathname === '/api/v1/archive/search') {
+        const q = u.searchParams.get('q');
+        if (q === 'throw') throw new Error('socket closed');
+        if (q === 'redirect') return new Response(null, { status: 301, headers: { location: 'https://elsewhere.example/' } });
+        if (q === 'badjson') return new Response('not json', { status: 200, headers: { 'content-type': 'text/plain' } });
+        if (q === 'fail') return json({ ok: false, error: 'Archive unavailable' }, 503);
+        if (q === 'huge') return new Response('x'.repeat(300 * 1024), { status: 200, headers: { 'content-type': 'application/json' } });
+        return json({
+            ok: true,
+            messages: [
+                { ref: 'c42', source: 'chat', scope: 'global', author: { name: 'alex' }, text: 'refund please', timestamp: '2026-12-17T10:00:00.000Z', editedAt: null, replyToRef: null },
+                { ref: 'l9001', source: 'log', scope: 'relay', relayChannel: { platform: 'rs', id: '1234' }, author: { name: 'robot' }, text: 'refund shipped', timestamp: '2026-12-17T10:01:00.000Z' },
+            ],
+            nextCursor: 'cur_2',
+        });
+    }
+    return json({ error: 'not found' }, 404);
+}
+
+(async () => {
+    const app = express().use(createNetworkMcp({ config: { network: { url: 'https://openvibe.network' } }, fetchImpl: fakeFetch, log: { warn() {} } }));
+    const server = await new Promise((resolve) => { const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s)); });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const rpc = async (body, headers = {}) => {
+        const r = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+        return r.status === 202 ? null : await r.json();
+    };
+    const call = async (args, headers = {}) => (await rpc({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'chat_archive_search', arguments: args } }, headers)).result;
+    const chatCalls = () => calls.filter((c) => c.url.startsWith('https://openvibe.chat/api/v1/archive/search'));
+    try {
+        const tool = TOOLS.find((t) => t.name === 'chat_archive_search');
+        assert.ok(tool, 'the public archive search tool is listed');
+        assert.deepStrictEqual(tool.inputSchema.required, ['q']);
+        assert.strictEqual(tool.inputSchema.additionalProperties, false);
+        assert.deepStrictEqual(tool.inputSchema.properties.scope.enum, ['global', 'room', 'relay']);
+        assert.strictEqual(Object.hasOwn(tool.inputSchema.properties, 'channel'), false, 'no Live channel filter is offered');
+        assert.deepStrictEqual(tool.inputSchema.dependentRequired, { channelSlug: ['serverSlug'], relayChannel: ['platform'] });
+        assert.deepStrictEqual(tool.inputSchema.dependentSchemas, { relayChannel: { required: ['scope', 'platform'], properties: { scope: { const: 'relay' } } } });
+
+        const ok = await call({ q: 'refund', scope: 'relay', platform: 'rs', relayChannel: '1234', limit: 5 }, { authorization: 'Bearer tok-person-0123456789' });
+        assert.strictEqual(ok.isError, false, JSON.stringify(ok));
+        assert.strictEqual(ok.structuredContent.messages.length, 2);
+        assert.strictEqual(ok.structuredContent.nextCursor, 'cur_2');
+        assert.deepStrictEqual(ok.structuredContent.messages.map((m) => m.permalink), [
+            'https://openvibe.chat/logs/m/c42',
+            'https://openvibe.chat/logs/m/l9001',
+        ], 'every result carries a citable permalink');
+        assert.strictEqual(ok.structuredContent.messages[0].text, 'refund please', 'the message fields pass through');
+        const sent = chatCalls()[chatCalls().length - 1];
+        const u = new URL(sent.url);
+        assert.strictEqual(u.origin + u.pathname, 'https://openvibe.chat/api/v1/archive/search');
+        assert.deepStrictEqual(Object.fromEntries(u.searchParams), { q: 'refund', scope: 'relay', relayChannel: '1234', platform: 'rs', limit: '5' });
+        assert.strictEqual(sent.opts.method, 'GET');
+        assert.ok(!('Authorization' in (sent.opts.headers || {})) && !('authorization' in (sent.opts.headers || {})) && !('cookie' in (sent.opts.headers || {})), 'anonymous: the caller credential is never sent');
+        assert.strictEqual(sent.opts.redirect, 'manual');
+
+        // Validation refuses before asking Chat (the same rules as openvibe-sdk/chat's MCP tool).
+        const before = chatCalls().length;
+        for (const [args, why] of [
+            [{}, 'q is required'],
+            [{ q: '   ' }, 'q is blank'],
+            [{ q: 'hello', scope: 'channel' }, 'Live channel scope is not supported'],
+            [{ q: 'hello', scope: 'nope' }, 'scope is an allowed value'],
+            [{ q: 'hello', order: 'up' }, 'order is asc or desc'],
+            [{ q: 'hello', limit: 0 }, 'limit is at least 1'],
+            [{ q: 'hello', limit: 201 }, 'limit is at most 200'],
+            [{ q: 'hello', limit: 1.5 }, 'limit is an integer'],
+            [{ q: 'hello', roomSlug: 'builders', serverSlug: 'open-lab' }, 'a room slug and server slug are not one filter'],
+            [{ q: 'hello', channelSlug: 'general' }, 'channelSlug needs serverSlug'],
+            [{ q: 'hello', relayChannel: '1234' }, 'relayChannel needs scope relay'],
+            [{ q: 'hello', scope: 'relay', relayChannel: '1234' }, 'relayChannel needs a platform'],
+            [{ q: 'hello', scope: 'relay', platform: 'rs', relayChannel: 'x'.repeat(121) }, 'relayChannel is at most 120 characters'],
+            [{ q: 'hello', scope: 'relay', platform: 'rs', relayChannel: '1234', roomSlug: 'builders' }, 'relay scope cannot mix with room filters'],
+            [{ q: 'hello', scope: 'global', roomSlug: 'builders' }, 'global scope cannot mix with room filters'],
+            [{ q: 'hello', channel: 'alice' }, 'an unknown field is refused'],
+            [{ q: 'hello', ignored: 'x' }, 'an unknown field is refused'],
+            [{ q: 'hello', scope: 42 }, 'a field of the wrong type is refused'],
+        ]) {
+            const out = await call(args);
+            assert.strictEqual(out.isError, true, why);
+        }
+        assert.strictEqual(chatCalls().length, before, 'validation failures never contact Chat');
+
+        // Chat answers and outages are MCP tool errors, never crashes or redirects followed.
+        for (const [q, expected] of [
+            ['fail', /Archive unavailable/],
+            ['redirect', /redirected/],
+            ['badjson', /answered 200/],
+            ['throw', /did not answer/],
+            ['huge', /too large/],
+        ]) {
+            const out = await call({ q });
+            assert.strictEqual(out.isError, true, q);
+            assert.match(out.content[0].text, expected, q);
+        }
+        assert.ok(!calls.some((c) => c.url.startsWith('https://elsewhere.example')), 'redirects are never followed');
+
+        // The streamable-HTTP modern era wraps the same tool result as complete.
+        const mcpKit = require('openvibe-sdk/mcp');
+        const built = mcpKit.modernRequest({ id: 50, method: 'tools/call', params: { name: 'chat_archive_search', arguments: { q: 'hello' } }, clientInfo: { name: 'test', version: '1' } });
+        const modern = await fetch(`${base}/mcp`, { method: 'POST', headers: { ...built.headers }, body: JSON.stringify(built.body) });
+        const modernBody = await modern.json();
+        assert.deepStrictEqual([modern.status, modernBody.result.resultType, modernBody.result.isError], [200, 'complete', false]);
+        assert.strictEqual(modernBody.result.structuredContent.messages[0].permalink, 'https://openvibe.chat/logs/m/c42');
+        console.log('network mcp chat archive: ok');
+    } finally {
+        server.close();
+    }
+})().catch((e) => { console.error(e); process.exit(1); });
