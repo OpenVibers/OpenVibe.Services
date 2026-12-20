@@ -57,6 +57,11 @@ const { getPaths, crawl } = require('./security-crawl');
                 '/sitemap.xml', '/events', '/updates', '/staff', `/projects/${annProject}/export?format=json`],
         });
         const r = await crawl(t, paths, { anonymous: null, bob, nobody }, () => SECRET);
+        const matrix = paths.length * Object.keys({ anonymous: null, bob, nobody }).length;
+        assert.equal(r.asked, matrix, "every path was asked as every person (" + r.asked + " of " + matrix + ")");
+        assert.equal(r.answered, matrix, "every request got a response (" + r.answered + " of " + matrix + ")");
+        assert.deepStrictEqual(r.missed, [], "every request reached the app and its answer could be read: " + r.missed.join(", "));
+        process.stdout.write("  " + matrix + " requests: " + paths.length + " paths as " + Object.keys({ anonymous: null, bob, nobody }).length + " people\n");
         console.log(`    (${paths.length} paths × 3 people; answers ${JSON.stringify(r.statuses)})`);
         assert.ok(r.answered >= paths.length * 2);
         assert.deepStrictEqual(r.found, []);
