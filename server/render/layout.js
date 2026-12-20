@@ -93,7 +93,7 @@ function renderPage(o) {
     return shell.page({
         name: SITE_NAME,
         lang: 'en',
-        title: o.title || `${SITE_NAME}: the OpenVibe developer platform`,
+        title: o.title || `${SITE_NAME}: Developer Platform & API Docs`,
         titleSuffix: o.title ? ` · ${SITE_NAME}` : '',
         siteName: SITE_NAME,
         description: o.description || 'Build with the whole OpenVibe network: projects, apps and scoped credentials, usage and releases, generated API, contract and SDK docs, webhook and OAuth tools.',
