@@ -62,6 +62,10 @@ const metaOf = (html, name) => (html.match(new RegExp(`<meta name="${name}" cont
                 ['/docs/tools', 'Tools API', /from code|call.*tools/i],
                 ['/docs/sdk', 'SDK Reference', /browser and server|public module/i],
                 ['/docs/billing', 'Billing Policy', /money moves|Vibes/i],
+                ['/docs/services', 'Service Registry', /registry/i],
+                ['/docs/limits', 'Limits', /sandbox|production/i],
+                ['/docs/export', 'Export', /metadata JSON|archive/i],
+                ['/updates', 'What shipped on', /Build with the whole OpenVibe network/i],
             ];
             for (const [path, needle, descRe] of cases) {
                 const r = await t.get(path);
@@ -76,6 +80,8 @@ const metaOf = (html, name) => (html.match(new RegExp(`<meta name="${name}" cont
             const api = await t.get('/docs/api');
             assert.strictEqual(api.status, 200);
             assert.ok(titleOf(api.text).includes('API Explorer'), titleOf(api.text));
+            assert.ok(titleOf(api.text).includes('OpenAPI Reference'), titleOf(api.text));
+            assert.ok(!titleOf(api.text).includes('Every Route'), titleOf(api.text));
             const ref = (api.text.match(/href="\/docs\/api\/([a-z0-9-]+)"/i) || [])[1];
             assert.ok(ref, 'a service link on the explorer page');
             const page = await t.get(`/docs/api/${ref}`);

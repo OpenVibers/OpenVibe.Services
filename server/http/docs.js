@@ -94,9 +94,9 @@ npm install https://codeload.github.com/OpenVibers/OpenVibe.Contracts/tar.gz/ref
 
     function apiExplorer() {
         return {
-            title: 'API Explorer: Every Route, Live',
+            title: 'API Explorer: OpenAPI Reference',
             description: `Every OpenVibe service route the contracts describe, with its capabilities and schemas: ${apiIndex.length} OpenAPI 3.1 documents.`,
-            crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'API explorer' }],
+            crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'OpenAPI reference' }],
             body: html`<h1>API explorer</h1>${versions()}
 <p>One OpenAPI 3.1 document per service, generated from the capabilities in openvibe-contracts: every route a capability names, the capabilities it performs (a token for the service must carry one), its request and response schemas and its problem+json errors. A service may answer more routes than these; what is here is the contract.</p>
 ${table(['Service', 'Routes', 'Capabilities', 'Origin', 'OpenAPI'], apiIndex.map((s) => [
