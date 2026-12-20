@@ -131,7 +131,7 @@ async function fakeFetch(url, opts = {}) {
         assert.deepStrictEqual([modern.status, modernBody.result.resultType, modernBody.result.isError], [200, 'complete', false]);
         assert.strictEqual(modernBody.result.structuredContent.messages[0].permalink, 'https://openvibe.chat/logs/m/c42');
 
-        // A failing Chat agent manifest must not hide the healthy archive: the canonical host comes from the frame.
+        // A failing Chat agent manifest is never consulted for the archive: the canonical host comes from the frame.
         const manifestDownCalls = [];
         const manifestDownFetch = async (url, opts = {}) => {
             manifestDownCalls.push(String(url));
@@ -147,9 +147,36 @@ async function fakeFetch(url, opts = {}) {
             const out = await r.json();
             assert.strictEqual(out.result.isError, false, JSON.stringify(out));
             assert.strictEqual(out.result.structuredContent.messages[0].permalink, 'https://openvibe.chat/logs/m/c42');
-            assert.ok(manifestDownCalls.includes('https://openvibe.chat/.well-known/agent.json'), 'the manifest was attempted');
-            assert.ok(manifestDownCalls.some((u) => u.startsWith('https://openvibe.chat/api/v1/archive/search?q=refund')), 'the healthy archive was still reached');
+            assert.ok(!manifestDownCalls.some((u) => u.includes('/.well-known/agent.json')), 'no agent manifest was fetched');
+            assert.ok(manifestDownCalls.some((u) => u.startsWith('https://openvibe.chat/api/v1/archive/search?q=refund')), 'the healthy archive was reached');
         } finally { server2.close(); }
+        // Cold and refreshed: a slow Chat or unrelated Deals manifest must never delay a healthy archive; the host
+        // comes straight from the Network frame, and no manifest is fetched by chat_archive_search.
+        {
+            let clock = 1_700_000_000_000;
+            let frameCalls = 0, manifestCalls = 0;
+            const stalled = (url, opts = {}) => {
+                const u = new URL(url);
+                if (u.pathname === '/.well-known/agent.json') { manifestCalls++; return new Promise(() => {}); }
+                if (u.href === 'https://openvibe.network/api/frame') frameCalls++;
+                return fakeFetch(url, opts);
+            };
+            const app3 = express().use(createNetworkMcp({ config: { network: { url: 'https://openvibe.network' } }, fetchImpl: stalled, now: () => clock, log: { warn() {} } }));
+            const server3 = await new Promise((resolve) => { const s = http.createServer(app3).listen(0, '127.0.0.1', () => resolve(s)); });
+            try {
+                const base3 = `http://127.0.0.1:${server3.address().port}/mcp`;
+                const hit = async () => (await (await fetch(base3, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'chat_archive_search', arguments: { q: 'refund' } } }) })).json()).result;
+                const cold = await hit();
+                assert.strictEqual(cold.isError, false, JSON.stringify(cold));
+                assert.strictEqual(cold.structuredContent.messages[0].permalink, 'https://openvibe.chat/logs/m/c42');
+                clock += 60 * 60 * 1000 + 1;   // expire the frame cache: refresh path
+                const fresh = await hit();
+                assert.strictEqual(fresh.isError, false, JSON.stringify(fresh));
+                assert.strictEqual(fresh.structuredContent.messages[0].permalink, 'https://openvibe.chat/logs/m/c42');
+                assert.strictEqual(frameCalls, 2, 'frame fetched on cold and refresh');
+                assert.strictEqual(manifestCalls, 0, 'no agent manifest is needed for the archive');
+            } finally { server3.close(); }
+        }
         console.log('network mcp chat archive: ok');
     } finally {
         server.close();

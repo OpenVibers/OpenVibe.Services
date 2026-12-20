@@ -175,10 +175,15 @@ function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Da
         return await r.json();
     }
 
+    /** The Network frame's site origins (cached once an hour): never waits on any site's agent manifest. */
+    const frameOrigins = () => cached('frame-origins', async () => {
+        const frame = await getJson(`${networkUrl}/api/frame`);
+        return [...new Set((frame.nav || []).map((x) => x && x.url).filter((u) => typeof u === 'string' && /^https:\/\/[^/]+/.test(u)).map((u) => new URL(u).origin))].sort();
+    });
+
     /** The network's open sites: origin by id and by host. */
     const sites = () => cached('sites', async () => {
-        const frame = await getJson(`${networkUrl}/api/frame`);
-        const origins = [...new Set((frame.nav || []).map((x) => x && x.url).filter((u) => typeof u === 'string' && /^https:\/\/[^/]+/.test(u)).map((u) => new URL(u).origin))].sort();
+        const origins = await frameOrigins();
         const list = await Promise.all(origins.map(async (origin) => {
             let m = null;
             try { m = await getJson(`${origin}/.well-known/agent.json`); } catch { /* a site without a manifest is still listed */ }
@@ -290,15 +295,14 @@ function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Da
     async function callChatArchiveSearch(args) {
         const parsed = chatArchiveQuery(args);
         if (parsed.error) return { error: parsed.error };
-        // Use Chat's canonical host from the Network frame, independent of its agent manifest: a manifest outage
-        // must not hide a healthy archive behind a 404 on /.well-known/agent.json.
-        const list = await sites();
-        const site = list.find((s) => s.host === 'openvibe.chat' || s.host === 'www.openvibe.chat' || s.origin === 'https://openvibe.chat')
-            || list.find((s) => s.id === 'chat');
-        if (!site) return { error: 'Chat is not an open site in the network list.' };
+        // Resolve Chat's canonical host straight from the Network frame: no agent-manifest discovery (slow or
+        // failing manifests for Chat or any unrelated site) can block a healthy archive.
+        const origins = await frameOrigins();
+        const origin = origins.find((o) => { try { const h = new URL(o).hostname.toLowerCase().replace(/^www\./, ''); return h === 'openvibe.chat'; } catch { return false; } });
+        if (!origin) return { error: 'Chat is not an open site in the network list.' };
         const search = new URLSearchParams();
         for (const key of ['q', ...CHAT_ARCHIVE_OPTIONAL]) if (parsed.query[key] !== undefined) search.append(key, String(parsed.query[key]));
-        const url = `${site.origin}/api/v1/archive/search?${search}`;
+        const url = `${origin}/api/v1/archive/search?${search}`;
         let r;
         try {
             r = await fetchImpl(url, {
@@ -321,7 +325,7 @@ function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Da
         }
         const messages = body.messages
             .filter((m) => m && typeof m === 'object' && typeof m.ref === 'string')
-            .map((m) => ({ ...m, permalink: `${site.origin}/logs/m/${encodeURIComponent(m.ref)}` }));
+            .map((m) => ({ ...m, permalink: `${origin}/logs/m/${encodeURIComponent(m.ref)}` }));
         return { value: { messages, nextCursor: typeof body.nextCursor === 'string' ? body.nextCursor : null } };
     }
 
