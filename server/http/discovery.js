@@ -48,7 +48,7 @@ const PAGE_TEXT = {
     '/': ['OpenVibe.Services home', 'The developer platform: one console for projects, credentials, grants, usage and releases over every OpenVibe service, with generated reference docs.'],
     '/updates': ['What shipped on OpenVibe.Services', 'This site\'s update log, from the network changelog feed.'],
     '/docs': ['Platform reference', 'Reference generated at boot from the pinned openvibe-contracts and openvibe-sdk.'],
-    '/docs/api': ['API explorer', 'Every service\'s routes from the contracts\' OpenAPI 3.1 documents.'],
+    '/docs/api': ['OpenAPI reference', 'Every service\'s routes from the contracts\' OpenAPI 3.1 documents.'],
     '/docs/updates': ['The update system', 'The feed, the data-ov-shipped markup and the shared helpers every OpenVibe site shows.'],
     '/docs/contracts': ['Contracts', 'The JSON Schemas with their fields, examples and versions.'],
     '/docs/capabilities': ['Capabilities', 'Every capability, which of them can be granted to apps, and its owner, visibility and status.'],
@@ -285,7 +285,7 @@ function createDiscoveryRoutes(ctx) {
                     { title: 'Reference documentation', url: abs('/docs'), note: 'generated from the pinned contracts and SDK' },
                 ] },
                 { title: 'Reference', links: [
-                    { title: 'API explorer', url: abs('/docs/api'), note: 'each service\'s OpenAPI document, per page as .json' },
+                    { title: 'OpenAPI reference', url: abs('/docs/api'), note: 'each service\'s OpenAPI document, per page as .json' },
                     { title: 'Contracts', url: abs('/docs/contracts'), note: 'schemas, field tables and fixtures, per page as .json' },
                     { title: 'Capabilities', url: abs('/docs/capabilities') },
                     { title: 'Events', url: abs('/docs/events') },
