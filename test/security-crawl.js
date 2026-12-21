@@ -146,10 +146,10 @@ function writePaths(app, values, { extra = [] } = {}) {
 const BROKEN = '{"broken": ';
 /** A body the route itself has to answer: the broken body is what the parser refuses, this one the handler sees. */
 const WELL_FORMED = JSON.stringify({ title: 'x', body: 'x', visibility: 'public' });
-/** The first-party guards' own answers: the shared share router refuses a cookie-authenticated write that carries
- *  neither the browser's same-site marker nor x-requested-with (`share.csrf`), and a service refuses a signed-in
- *  write that does not come from this site (`request.cross_site`). A write answered by one of them never reached
- *  the route's own handler. */
+/** The answers of a write that was turned away instead of the route doing its work: the shared share
+ *  router refuses a cookie-authenticated write that carries neither the browser's same-site marker nor
+ *  x-requested-with (`share.csrf` - a guard mounted in front of the routes), and a service refuses a signed-in
+ *  write that does not come from this site (`request.cross_site` - the route's own cross-site check). */
 const GUARD_CODES = ['share.csrf', 'request.cross_site'];
 async function crawlWrites(t, app, values, people, needles, { concurrency = WRITE_CONCURRENCY, body = BROKEN, bodies = null, origin = null, extra = [] } = {}) {
     if (!origin) throw new Error('crawlWrites needs the app origin (config.baseUrl): a write without it is not the request a browser makes');
