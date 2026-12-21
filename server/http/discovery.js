@@ -2,7 +2,7 @@
 
 /**
  * Crawl and machine-readability artifacts (plan T11): GET /robots.txt, GET /sitemap.xml,
- * GET /llms.txt, GET /llms-full.txt, the public release feeds (GET /feed.xml and GET /feed.atom)
+ * GET /llms.txt, GET /llms-full.txt, the public release feeds (GET /feed.xml, /feed.atom and /feed.json)
  * and the home page's JSON-LD. Every one is built with openvibe-shared/seo — the same toolkit the
  * other OpenVibe sites use — so they say the same things here as everywhere.
  *
@@ -237,12 +237,12 @@ function createDiscoveryRoutes(ctx) {
             link: abs('/'),
             description: 'Public releases on OpenVibe.Services, newest first: apps, versions and what shipped.',
             language: 'en',
-            selfUrl: abs(format === 'rss' ? '/feed.xml' : '/feed.atom'),
+            selfUrl: abs(format === 'rss' ? '/feed.xml' : format === 'atom' ? '/feed.atom' : '/feed.json'),
             ...(items.length ? {} : { updated: EMPTY_FEED_UPDATED }),
             items,
         }, { format });
         const etag = `"${crypto.createHash('sha256').update(xml).digest('hex').slice(0, 32)}"`;
-        res.type(format === 'rss' ? 'application/rss+xml' : 'application/atom+xml')
+        res.type(format === 'rss' ? 'application/rss+xml' : format === 'atom' ? 'application/atom+xml' : 'application/feed+json')
             .set('Cache-Control', cache.htmlHeaders({ maxAge: 300 })).set('ETag', etag);
         const inm = req.headers['if-none-match'];
         if (inm && String(inm).split(',').some((t) => t.trim() === etag || t.trim() === `W/${etag}`)) return res.status(304).end();
@@ -251,6 +251,7 @@ function createDiscoveryRoutes(ctx) {
 
     r.get('/feed.xml', async (req, res) => { await sendFeed(req, res, 'rss'); });
     r.get('/feed.atom', async (req, res) => { await sendFeed(req, res, 'atom'); });
+    r.get('/feed.json', async (req, res) => { await sendFeed(req, res, 'json'); });
 
     r.get('/robots.txt', (_req, res) => {
         // The same rules as before, plus the search and AI crawlers the shared kit names by name and
@@ -269,7 +270,7 @@ function createDiscoveryRoutes(ctx) {
         const machine = [];
         if (firstContract) machine.push({ title: 'Contract JSON Schema', url: abs(`/docs/contracts/${firstContract}.json`), note: 'append .json to any contract page for its schema' });
         if (firstService) machine.push({ title: 'Service OpenAPI', url: abs(`/docs/api/${firstService}.json`), note: 'append .json to any API explorer page for its OpenAPI document' });
-        machine.push({ title: 'Releases feed', url: abs('/feed.xml'), note: `public releases, newest first; Atom at ${abs('/feed.atom')}` });
+        machine.push({ title: 'Releases feed', url: abs('/feed.xml'), note: `public releases, newest first; Atom at ${abs('/feed.atom')} and JSON Feed at ${abs('/feed.json')}` });
         // Pages whose Markdown twin answers 404 (llms-twins-probe, 11-03) keep their URL and are marked (HTML).
         res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 3600 })).send(seo.llmsTxt({
             name: SITE_NAME,
