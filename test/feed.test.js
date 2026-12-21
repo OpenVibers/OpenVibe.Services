@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The public release feeds (GET /feed.xml and GET /feed.atom): published and deprecated releases only,
+ * The public release feeds (GET /feed.xml, /feed.atom and /feed.json): published and deprecated releases only,
  * newest first, with their links, GUIDs and dates; contrived dates for deterministic order and Atom
  * updates; stable ETags and 304 answers; autodiscovery link tags on pages; and the feed named in llms.txt.
  */
@@ -79,7 +79,40 @@ const { boot, check, done } = require('./helpers/boot');
             for (const absent of [draftId, revokedId, 'draft secret notes', 'revoked secret notes']) assert.ok(!atom.text.includes(absent), `leaked ${absent}`);
         });
 
-        await check('stable ETag and 304 on both feeds', async () => {
+        await check('feed.json: 200 JSON Feed 1.1 of the two public releases, newest first, drafts and revocations kept out', async () => {
+            const json = await t.get('/feed.json');
+            const again = await t.get('/feed.json');
+            assert.strictEqual(json.status, 200, json.text.slice(0, 300));
+            assert.match(json.headers.get('content-type') || '', /^application\/feed\+json/);
+            assert.match(json.headers.get('cache-control') || '', /public, max-age=300/);
+            assert.ok(json.headers.get('etag'), 'the JSON Feed carries an ETag');
+            assert.strictEqual(json.text, again.text, 'the JSON Feed is byte-identical between calls');
+            const feed = JSON.parse(json.text);
+            assert.strictEqual(feed.version, 'https://jsonfeed.org/version/1.1');
+            assert.strictEqual(feed.title, 'OpenVibe.Services releases');
+            assert.strictEqual(feed.home_page_url, 'https://openvibe.services/');
+            assert.strictEqual(feed.feed_url, 'https://openvibe.services/feed.json');
+            assert.strictEqual(feed.description, 'Public releases on OpenVibe.Services, newest first: apps, versions and what shipped.');
+            assert.deepStrictEqual(feed.authors, [{ name: 'OpenVibe.Services releases', url: 'https://openvibe.services/' }]);
+            assert.strictEqual(feed.items.length, 2, 'only published/deprecated releases');
+            assert.strictEqual(feed.items[0].id, `urn:openvibe.services:release:${second}`);
+            assert.strictEqual(feed.items[0].url, `https://openvibe.services/releases/${second}`);
+            assert.strictEqual(feed.items[0].title, 'Feeder 1.1.0');
+            assert.strictEqual(feed.items[0].date_published, '2026-12-02T11:15:00.000Z');
+            assert.strictEqual(feed.items[0].date_modified, '2026-12-02T11:15:00.000Z');
+            assert.ok(feed.items[0].content_text.includes('a published app release in the sandbox environment for app ' + app.id));
+            assert.strictEqual(feed.items[1].id, `urn:openvibe.services:release:${first}`);
+            assert.strictEqual(feed.items[1].url, `https://openvibe.services/releases/${first}`);
+            assert.strictEqual(feed.items[1].title, 'Feeder 1.0.0');
+            assert.strictEqual(feed.items[1].date_published, '2026-12-01T10:00:00.000Z');
+            assert.strictEqual(feed.items[1].date_modified, '2026-12-03T12:30:00.000Z');
+            assert.ok(feed.items[1].content_text.includes('a deprecated app release in the sandbox environment for app ' + app.id));
+            assert.ok(feed.items[1].content_text.includes('Deprecated: Use 1.1.0 & later'));
+            assert.ok(feed.items[1].content_text.includes('First notes & <escapes>'));
+            for (const absent of [draftId, revokedId, 'draft secret notes', 'revoked secret notes']) assert.ok(!json.text.includes(absent), `leaked ${absent}`);
+        });
+
+        await check('stable ETag and 304 on all three feeds', async () => {
             const again = await t.get('/feed.xml');
             assert.strictEqual(again.headers.get('etag'), rss.headers.get('etag'), 'the ETag does not churn between identical reads');
             const im = await t.get('/feed.xml', { headers: { 'if-none-match': rss.headers.get('etag') } });
@@ -88,18 +121,25 @@ const { boot, check, done } = require('./helpers/boot');
             const atom = await t.get('/feed.atom');
             const imAtom = await t.get('/feed.atom', { headers: { 'if-none-match': atom.headers.get('etag') } });
             assert.strictEqual(imAtom.status, 304);
+            const json = await t.get('/feed.json');
+            const imJson = await t.get('/feed.json', { headers: { 'if-none-match': json.headers.get('etag') } });
+            assert.strictEqual(imJson.status, 304);
+            assert.strictEqual(imJson.text, '');
+            assert.strictEqual((await t.get('/feed.json', { headers: { 'if-none-match': '"stale"' } })).status, 200);
         });
 
-        await check('pages advertise both feeds and llms.txt names them', async () => {
+        await check('pages advertise all three feeds and llms.txt names them', async () => {
             for (const path of ['/', '/updates']) {
                 const page = await t.get(path);
                 assert.strictEqual(page.status, 200, `${path}: ${page.status}`);
                 assert.ok(page.text.includes('<link rel="alternate" type="application/rss+xml" title="OpenVibe.Services releases" href="https://openvibe.services/feed.xml">'), `${path} names the RSS feed`);
                 assert.ok(page.text.includes('<link rel="alternate" type="application/atom+xml" title="OpenVibe.Services releases" href="https://openvibe.services/feed.atom">'), `${path} names the Atom feed`);
+                assert.ok(page.text.includes('<link rel="alternate" type="application/feed+json" title="OpenVibe.Services releases" href="https://openvibe.services/feed.json">'), `${path} names the JSON Feed`);
             }
             const llms = await t.get('/llms.txt');
             assert.ok(llms.text.includes('https://openvibe.services/feed.xml'), 'llms.txt names the RSS feed');
             assert.ok(llms.text.includes('https://openvibe.services/feed.atom'), 'llms.txt names the Atom feed');
+            assert.ok(llms.text.includes('https://openvibe.services/feed.json'), 'llms.txt names the JSON Feed');
         });
 
         await check('a successful empty query is a stable empty 200; a database failure is 503/no-store', async () => {
@@ -115,6 +155,10 @@ const { boot, check, done } = require('./helpers/boot');
                 assert.strictEqual(second.headers.get('etag'), first.headers.get('etag'), 'an unchanged empty feed keeps its ETag');
                 const atom = await t.get('/feed.atom');
                 assert.ok(atom.text.includes('<updated>1970-01-01T00:00:00.000Z</updated>'), 'an empty Atom feed uses the stable date');
+                const json = await t.get('/feed.json');
+                assert.strictEqual(json.status, 200);
+                assert.deepStrictEqual(JSON.parse(json.text).items, []);
+                assert.strictEqual((await t.get('/feed.json')).headers.get('etag'), json.headers.get('etag'), 'an unchanged empty JSON Feed keeps its ETag');
 
                 t.ctx.releases.publicFeed = async () => { throw new Error('database is down'); };
                 const down = await t.get('/feed.xml');
@@ -123,6 +167,9 @@ const { boot, check, done } = require('./helpers/boot');
                 const downAtom = await t.get('/feed.atom');
                 assert.strictEqual(downAtom.status, 503);
                 assert.match(downAtom.headers.get('cache-control') || '', /no-store/);
+                const downJson = await t.get('/feed.json');
+                assert.strictEqual(downJson.status, 503);
+                assert.match(downJson.headers.get('cache-control') || '', /no-store/);
             } finally {
                 t.ctx.releases.publicFeed = realFeed;
             }

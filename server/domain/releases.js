@@ -42,7 +42,7 @@ function createReleases({ store, outbox, trust, config, indexnow }) {
         const wasPublic = beforeStatus === 'published' || beforeStatus === 'deprecated';
         const isPublic = afterStatus === 'published' || afterStatus === 'deprecated';
         if (!wasPublic && !isPublic) return;
-        const paths = [abs(`/apps/${rel.app_id}`), abs('/updates'), abs('/feed.xml'), abs('/feed.atom'), abs('/sitemap.xml')];
+        const paths = [abs(`/apps/${rel.app_id}`), abs('/updates'), abs('/feed.xml'), abs('/feed.atom'), abs('/feed.json'), abs('/sitemap.xml')];
         // The release page itself is indexable only while published; ping it when it became or
         // stopped being published, so an engine picks it up or drops it.
         if (beforeStatus === 'published' || afterStatus === 'published') paths.unshift(abs(`/releases/${rel.id}`));
