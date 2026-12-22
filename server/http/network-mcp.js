@@ -9,6 +9,8 @@
  *                         path and query parameters
  *   openvibe_get          { site, path, query? } → one documented GET operation, called anonymously: status, content
  *                         type and body (JSON when it is JSON), cut at 256 KB
+ *   chat_archive_search   { q, scope?, ... } → the public OpenVibe.Chat archive search (plan-public-chat piece 4):
+ *                         global chat, public rooms and relay logs, each message with its /logs/m/<ref> permalink
  *
  * What keeps it safe:
  *   - The sites are the Network frame's list (https origins only); a site is named by its id or host, never a URL.
@@ -79,14 +81,91 @@ const TOOLS = [
         inputSchema: { type: 'object', properties: { code: { type: 'string', description: 'the body of an async function: use await, and return the value you need' } }, required: ['code'], additionalProperties: false },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
+    // Plan-public-chat-1218 piece 4: the permitted public archive search, with permalinks agents can cite.
+    {
+        name: 'chat_archive_search',
+        title: 'Search the public chat archive',
+        description: 'Search the public OpenVibe.Chat archive (global chat, public rooms and the relay logs: what people said in public on Twitch, Kick, YouTube and RobotStreamer; removed, private and opted-out messages are never returned). Returns messages with their permalink refs (/logs/m/<ref>) and a cursor for older results.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                q: { type: 'string', minLength: 1, description: 'Whole-word search words.' },
+                scope: { type: 'string', enum: ['global', 'room', 'relay'], description: 'Global chat, public rooms, or relay logs (public chat on other platforms). Live channel archives are not available yet.' },
+                roomSlug: { type: 'string', description: 'Standalone room slug (with scope=room or no scope).' },
+                serverSlug: { type: 'string', description: 'Public server slug; required with channelSlug.' },
+                channelSlug: { type: 'string', description: 'A public server channel slug (needs serverSlug; a server room, never a Live username).' },
+                relayChannel: { type: 'string', minLength: 1, maxLength: 120, description: 'With scope=relay and a platform: one channel on that platform (a RobotStreamer robot id, a Twitch channel).' },
+                person: { type: 'string' },
+                platform: { type: 'string', description: 'Relay platform: twitch, kick, youtube (yt) or rs (robotstreamer).' },
+                after: { type: 'string' },
+                before: { type: 'string' },
+                cursor: { type: 'string' },
+                order: { type: 'string', enum: ['asc', 'desc'] },
+                limit: { type: 'integer', minimum: 1, maximum: 200 },
+            },
+            required: ['q'],
+            dependentRequired: { channelSlug: ['serverSlug'], relayChannel: ['platform'] },
+            dependentSchemas: { relayChannel: { required: ['scope', 'platform'], properties: { scope: { const: 'relay' } } } },
+            additionalProperties: false,
+        },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+    },
 ];
 
-const INSTRUCTIONS = 'Use OpenVibe\'s tools: openvibe_search finds tools across every site that serves MCP, and openvibe_execute runs a short script that calls them and returns only what you need. Read the OpenVibe network: openvibe_sites lists the sites, openvibe_operations lists one site\'s documented GET operations, and openvibe_get calls one of them anonymously. Only public data is reachable; nothing is written.';
+const INSTRUCTIONS = 'Use OpenVibe\'s tools: openvibe_search finds tools across every site that serves MCP, and openvibe_execute runs a short script that calls them and returns only what you need. Read the OpenVibe network: openvibe_sites lists the sites, openvibe_operations lists one site\'s documented GET operations, and openvibe_get calls one of them anonymously. chat_archive_search searches the public OpenVibe.Chat archive and returns permalinks. Only public data is reachable; nothing is written.';
+
+const CHAT_ARCHIVE_OPTIONAL = ['scope', 'roomSlug', 'serverSlug', 'channelSlug', 'relayChannel', 'person', 'platform', 'after', 'before', 'cursor', 'order', 'limit'];
+const CHAT_ARCHIVE_ALLOWED = new Set(['q', ...CHAT_ARCHIVE_OPTIONAL]);
+/** The public archive search query, checked before Chat is asked (the same rules as openvibe-sdk/chat's MCP tool). */
+function chatArchiveQuery(args) {
+    if (!args || typeof args !== 'object' || Array.isArray(args)) return { error: 'chat_archive_search needs an object of search filters.' };
+    for (const key of Object.keys(args)) if (!CHAT_ARCHIVE_ALLOWED.has(key)) return { error: `Unknown chat_archive_search field "${String(key).slice(0, 40)}".` };
+    if (typeof args.q !== 'string' || !args.q.trim() || args.q.length > 500) return { error: 'chat_archive_search needs { q }: what to search for, at most 500 characters.' };
+    const clean = { q: args.q.trim() };
+    for (const key of CHAT_ARCHIVE_OPTIONAL) {
+        const value = args[key];
+        if (value === undefined) continue;   // genuine omission; explicit null/false are wrong types, never dropped
+        if (key === 'limit') {
+            if (!Number.isInteger(value) || value < 1 || value > 200) return { error: 'limit must be an integer from 1 to 200.' };
+            clean.limit = value;
+            continue;
+        }
+        if (typeof value !== 'string' || !value.length || value.length > 500) return { error: `${key} must be a short non-empty string.` };
+        clean[key] = value;
+    }
+    if (clean.scope !== undefined && !['global', 'room', 'relay'].includes(clean.scope)) return { error: 'scope must be global, room or relay; Live channel archives are not available yet.' };
+    if (clean.order !== undefined && !['asc', 'desc'].includes(clean.order)) return { error: 'order must be asc or desc.' };
+    const roomGiven = ['roomSlug', 'serverSlug', 'channelSlug'].some((key) => clean[key] !== undefined);
+    if (clean.scope === 'relay' && roomGiven) return { error: 'Relay scope cannot be combined with room filters.' };
+    if (clean.relayChannel !== undefined && (clean.scope !== 'relay' || !clean.platform || !clean.platform.trim() || !clean.relayChannel.trim() || clean.relayChannel.length > 120)) {
+        return { error: 'relayChannel needs scope=relay, a platform and a channel of 1 to 120 characters.' };
+    }
+    if (clean.scope === 'global' && roomGiven) return { error: 'room filters need scope=room or no scope, not scope=global.' };
+    if (clean.roomSlug && clean.serverSlug) return { error: 'roomSlug names a standalone room; pair serverSlug with channelSlug instead.' };
+    if (clean.channelSlug && !clean.serverSlug) return { error: 'channelSlug needs serverSlug.' };
+    return { query: clean };
+}
 
 const result = (id, value) => ({ jsonrpc: '2.0', id, result: value });
 const error = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 const validId = (id) => typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id));
-const toolText = (value) => { const s = JSON.stringify(value, null, 2); return s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}\n… (cut; the whole answer is in structuredContent)` : s; };
+/**
+ * Legacy MCP content text. A cut JSON string is not usable (it loses cursors and later items), so an oversized
+ * answer falls back to compact JSON, and if that is still too long to a valid JSON envelope pointing at
+ * structuredContent. Tools whose legal result can be larger than the generic text budget (the public archive page)
+ * pass `whole`, which keeps the complete compact JSON text.
+ */
+const toolText = (value, { compact = false, whole = false } = {}) => {
+    const s = compact ? JSON.stringify(value) : JSON.stringify(value, null, 2);
+    if (whole || s.length <= MAX_TEXT) return s;
+    const c = JSON.stringify(value);
+    if (c.length <= MAX_TEXT) return c;
+    return JSON.stringify({
+        truncated: true,
+        note: `The answer is larger than ${MAX_TEXT} characters; read structuredContent for the whole answer.`,
+        preview: c.slice(0, MAX_TEXT - 240),
+    });
+};
 const fail = (id, message) => result(id, { content: [{ type: 'text', text: message }], isError: true });
 
 function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Date.now(), log = console, runCode } = {}) {
@@ -112,10 +191,15 @@ function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Da
         return await r.json();
     }
 
+    /** The Network frame's site origins (cached once an hour): never waits on any site's agent manifest. */
+    const frameOrigins = () => cached('frame-origins', async () => {
+        const frame = await getJson(`${networkUrl}/api/frame`);
+        return [...new Set((frame.nav || []).map((x) => x && x.url).filter((u) => typeof u === 'string' && /^https:\/\/[^/]+/.test(u)).map((u) => new URL(u).origin))].sort();
+    });
+
     /** The network's open sites: origin by id and by host. */
     const sites = () => cached('sites', async () => {
-        const frame = await getJson(`${networkUrl}/api/frame`);
-        const origins = [...new Set((frame.nav || []).map((x) => x && x.url).filter((u) => typeof u === 'string' && /^https:\/\/[^/]+/.test(u)).map((u) => new URL(u).origin))].sort();
+        const origins = await frameOrigins();
         const list = await Promise.all(origins.map(async (origin) => {
             let m = null;
             try { m = await getJson(`${origin}/.well-known/agent.json`); } catch { /* a site without a manifest is still listed */ }
@@ -223,6 +307,44 @@ function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Da
         return { value: { site: site.id, url, operation: op.path, status: r.status, content_type: type || null, truncated, body } };
     }
 
+    /** Search Chat's public archive anonymously and return each message with a citable permalink. */
+    async function callChatArchiveSearch(args) {
+        const parsed = chatArchiveQuery(args);
+        if (parsed.error) return { error: parsed.error };
+        // Resolve Chat's canonical host straight from the Network frame: no agent-manifest discovery (slow or
+        // failing manifests for Chat or any unrelated site) can block a healthy archive.
+        const origins = await frameOrigins();
+        const origin = origins.find((o) => { try { const h = new URL(o).hostname.toLowerCase().replace(/^www\./, ''); return h === 'openvibe.chat'; } catch { return false; } });
+        if (!origin) return { error: 'Chat is not an open site in the network list.' };
+        const search = new URLSearchParams();
+        for (const key of ['q', ...CHAT_ARCHIVE_OPTIONAL]) if (parsed.query[key] !== undefined) search.append(key, String(parsed.query[key]));
+        const url = `${origin}/api/v1/archive/search?${search}`;
+        let r;
+        try {
+            r = await fetchImpl(url, {
+                method: 'GET',
+                headers: { Accept: 'application/json', 'User-Agent': 'OpenVibe network MCP (openvibe.services)' },
+                redirect: 'manual',
+                signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+            });
+        } catch (err) {
+            return { error: `Chat did not answer (${err && err.name === 'TimeoutError' ? 'it took more than 15 s' : 'the connection failed'}).` };
+        }
+        if (r.status >= 300 && r.status < 400) return { error: `Chat's archive redirected (${r.status}); refusing to follow.` };
+        const { text, truncated } = await readCapped(r);
+        if (truncated) return { error: 'Chat\'s archive answer was too large.' };
+        let body = null;
+        try { body = JSON.parse(text); } catch { /* reported below */ }
+        if (r.status !== 200 || !body || body.ok !== true || !Array.isArray(body.messages)) {
+            const detail = body && typeof body.error === 'string' && body.error ? body.error : `Chat's archive answered ${r.status}`;
+            return { error: detail.slice(0, 300) };
+        }
+        const messages = body.messages
+            .filter((m) => m && typeof m === 'object' && typeof m.ref === 'string')
+            .map((m) => ({ ...m, permalink: `${origin}/logs/m/${encodeURIComponent(m.ref)}` }));
+        return { value: { messages, nextCursor: typeof body.nextCursor === 'string' ? body.nextCursor : null } };
+    }
+
     async function callTool(id, params, req = null) {
         const name = params.name;
         const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {};
@@ -254,6 +376,13 @@ function createNetworkMcp({ config, fetchImpl = globalThis.fetch, now = () => Da
                 const out = await callGet(args);
                 if (out.error) return fail(id, out.error);
                 return result(id, { content: [{ type: 'text', text: toolText(out.value) }], structuredContent: out.value, isError: out.value.status >= 400 });
+            }
+            if (name === 'chat_archive_search') {
+                const out = await callChatArchiveSearch(args);
+                if (out.error) return fail(id, out.error);
+                // A legal 50+ message page is larger than MAX_TEXT: keep the legacy text complete, valid JSON so its
+                // nextCursor and every permalink survive (modern clients also get structuredContent).
+                return result(id, { content: [{ type: 'text', text: toolText(out.value, { compact: true, whole: true }) }], structuredContent: out.value, isError: false });
             }
         } catch (err) {
             log.warn && log.warn(`[network-mcp] ${name}: ${String((err && err.message) || err).slice(0, 200)}`);
