@@ -368,7 +368,7 @@ ${signedIn ? releaseActions(req, rel) : ''}
 <p class="muted small">Window: ${win.length ? html`${win[0]}${raw(' · ')}${win[1]}${raw(' · ')}${win[2]}` : ''}. Services records one aggregated <code>http.request</code> sample per route template, method and status class per flush (plus the in-flight, latency-p95 and event-loop-lag gauges); samples older than 14 days are pruned. Health, readiness, metrics, sign-in, <code>/shared</code> and static files are skipped. No raw URL, token or client id is stored.</p>
 ${s.requests === 0 ? html`<div class="notice">No request telemetry has been recorded in the last ${s.days === 1 ? '24 hours' : `${s.days} days`}. The collector writes aggregated samples once a minute (and on graceful stop); this page is empty until the first sample is stored.</div>` : ''}
 <h2>Totals</h2>
-${table(['Requests', '4xx', '5xx', 'Aborted', 'Mean latency', 'Max latency', 'Routes'], [[count(s.requests), count(s.errors_4xx), count(s.errors_5xx), count(s.aborted), ms(s.mean_latency_ms), ms(s.max_ms), count(s.routes)]])}
+${table(['Requests', '4xx', '5xx', 'Aborted', 'Mean latency', 'Max latency', 'Routes'], [[count(s.requests), count(s.errors_4xx), count(s.errors_5xx), count(s.aborted), ms(s.mean_latency_ms), ms(s.max_ms), count(s.routes)]], { cls: 'svc-totals' })}
 <h2>Routes</h2>
 ${table(['Route', 'Method', 'Status', 'Requests', 'Mean', 'Max', 'Last sample'], report.routes.map((r) => [code(r.route), r.method, r.status, count(r.requests), ms(r.mean_latency_ms), ms(r.max_ms), time(r.last_at)]), { empty: 'No route samples in this window.' })}
 <h2>Telemetry operations available</h2>

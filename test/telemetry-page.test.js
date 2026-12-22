@@ -8,6 +8,8 @@
  *   node test/telemetry-page.test.js
  */
 const assert = require('assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const { boot, check, done } = require('./helpers/boot');
 
 (async () => {
@@ -101,6 +103,36 @@ const { boot, check, done } = require('./helpers/boot');
             const emptyJson = jsonOf(await t.get('/staff/telemetry?format=json', { as: staff }));
             assert.strictEqual(emptyJson.summary.requests, 0);
             assert.strictEqual(emptyJson.summary.mean_latency_ms, null);
+        });
+
+        await check('totals aggregate the whole window before the display limit, weight latency and label Requests on phones', async () => {
+            // 200 displayed route groups (499 requests) plus a sole hidden 5xx at rank 201.
+            for (let i = 0; i < 200; i++) {
+                await insert(ago(3600_000), 'services', 'http.request', `/api/v1/busy-${String(i).padStart(3, '0')}`, '2xx', 10,
+                    { method: 'GET', status_class: '2xx', count: i === 0 ? 300 : 1, sum_ms: i === 0 ? 3000 : 10, max_ms: 10 });
+            }
+            await insert(ago(3600_000), 'services', 'http.request', '/zz/sole-5xx', '5xx', 100, { method: 'POST', status_class: '5xx', count: 1, sum_ms: 100, max_ms: 100 });
+            const wide = jsonOf(await t.get('/staff/telemetry?format=json&days=1', { as: staff }));
+            assert.strictEqual(wide.summary.requests, 500, 'all 500 requests count, not just the 499 in displayed rows');
+            assert.strictEqual(wide.summary.errors_5xx, 1, 'the sole 5xx past the display limit still counts');
+            assert.strictEqual(wide.summary.routes, 201, 'routes counts every route group in the window');
+            assert.strictEqual(wide.routes.length, 200, 'the route table still stays bounded');
+            assert.ok(!wide.routes.some((r) => r.route === '/zz/sole-5xx'), 'the hidden group is outside the 200-row display');
+
+            // 100 requests at 10 ms plus 1 at 1,000 ms is 19.8 ms, not the unweighted 505 ms average of the two samples.
+            await db.query('DELETE FROM telemetry_samples');
+            await insert(ago(3600_000), 'services', 'http.request', '/api/v1/weighted', '2xx', 10, { method: 'GET', status_class: '2xx', count: 100, sum_ms: 1000, max_ms: 10 });
+            await insert(ago(3500_000), 'services', 'http.request', '/api/v1/weighted', '2xx', 1000, { method: 'GET', status_class: '2xx', count: 1, sum_ms: 1000, max_ms: 1000 });
+            const weighted = jsonOf(await t.get('/staff/telemetry?format=json&days=1', { as: staff }));
+            const weightedRow = weighted.routes.find((r) => r.route === '/api/v1/weighted');
+            assert.ok(Math.abs(weightedRow.mean_latency_ms - 19.8) < 0.05, `weighted mean latency is 19.8 ms, got ${weightedRow.mean_latency_ms}`);
+            assert.ok(Math.abs(weighted.summary.mean_latency_ms - 19.8) < 0.05, `weighted summary mean is 19.8 ms, got ${weighted.summary.mean_latency_ms}`);
+
+            const page = await t.get('/staff/telemetry', { as: staff });
+            assert.match(page.text, /<table class="svc-totals">/, 'totals table carries the label class');
+            assert.match(page.text, /19\.8 ms/);
+            const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'services.css'), 'utf8');
+            assert.match(css, /\.table-wrap > table\.svc-totals:has\(thead th:nth-child\(3\)\):has\(td\[data-label\]\) td\[data-label\]:first-child::before \{ content: attr\(data-label\);/, 'mobile totals show the Requests label');
         });
     } finally {
         await t.close();

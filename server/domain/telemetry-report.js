@@ -38,7 +38,8 @@ async function telemetryReport(db, { days = 1, now = () => Date.now() } = {}) {
                 COALESCE(SUM(COALESCE((extra->>'count')::bigint, 1)), 0)::bigint AS requests,
                 COALESCE(SUM(COALESCE((extra->>'sum_ms')::double precision, COALESCE(latency_ms, 0) * COALESCE((extra->>'count')::bigint, 1))), 0)::double precision AS total_ms,
                 COALESCE(MAX(COALESCE((extra->>'max_ms')::double precision, latency_ms, 0)), 0)::double precision AS max_ms,
-                COALESCE(AVG(latency_ms), 0)::double precision AS mean_latency_ms,
+                COALESCE(SUM(COALESCE(latency_ms, 0) * COALESCE((extra->>'count')::bigint, 1))::double precision
+                    / NULLIF(SUM(COALESCE((extra->>'count')::bigint, 1)), 0), 0)::double precision AS mean_latency_ms,
                 MAX(at) AS last_at
          FROM telemetry_samples
          WHERE service = 'services' AND operation = 'http.request' AND at >= $1
@@ -55,6 +56,18 @@ async function telemetryReport(db, { days = 1, now = () => Date.now() } = {}) {
         max_ms: num(row.max_ms),
         last_at: iso(row.last_at),
     }));
+    // The summary covers the whole window, not just the 200 rows the page displays: a sole 5xx or the
+    // requests past the display limit must still count. Latency is weighted by each sample's request count.
+    const summaryRow = (await db.query(
+        `SELECT COALESCE(SUM(COALESCE((extra->>'count')::bigint, 1)), 0)::bigint AS requests,
+                COALESCE(SUM(COALESCE((extra->>'sum_ms')::double precision, COALESCE(latency_ms, 0) * COALESCE((extra->>'count')::bigint, 1))), 0)::double precision AS total_ms,
+                COALESCE(MAX(COALESCE((extra->>'max_ms')::double precision, latency_ms, 0)), 0)::double precision AS max_ms,
+                COALESCE(SUM(CASE WHEN COALESCE(status, 'unknown') = '4xx' THEN COALESCE((extra->>'count')::bigint, 1) ELSE 0 END), 0)::bigint AS errors_4xx,
+                COALESCE(SUM(CASE WHEN COALESCE(status, 'unknown') = '5xx' THEN COALESCE((extra->>'count')::bigint, 1) ELSE 0 END), 0)::bigint AS errors_5xx,
+                COALESCE(SUM(CASE WHEN COALESCE(status, 'unknown') = 'aborted' THEN COALESCE((extra->>'count')::bigint, 1) ELSE 0 END), 0)::bigint AS aborted,
+                COUNT(DISTINCT (resource, COALESCE(extra->>'method', ''), COALESCE(status, 'unknown')))::int AS routes
+         FROM telemetry_samples
+         WHERE service = 'services' AND operation = 'http.request' AND at >= $1`, [since])).rows[0] || {};
     const operationRows = (await db.query(
         `SELECT operation, COUNT(*)::int AS samples, MAX(at) AS last_at
          FROM telemetry_samples
@@ -63,17 +76,10 @@ async function telemetryReport(db, { days = 1, now = () => Date.now() } = {}) {
          ORDER BY samples DESC, operation ASC
          LIMIT 50`, [since])).rows;
     const summary = {
-        days: windowDays, since, routes: routeRows.length, requests: 0,
-        errors_4xx: 0, errors_5xx: 0, aborted: 0, total_ms: 0, max_ms: 0, mean_latency_ms: null,
+        days: windowDays, since, routes: num(summaryRow.routes), requests: num(summaryRow.requests),
+        errors_4xx: num(summaryRow.errors_4xx), errors_5xx: num(summaryRow.errors_5xx), aborted: num(summaryRow.aborted),
+        total_ms: num(summaryRow.total_ms), max_ms: num(summaryRow.max_ms), mean_latency_ms: null,
     };
-    for (const row of routeRows) {
-        summary.requests += row.requests;
-        summary.total_ms += row.total_ms;
-        summary.max_ms = Math.max(summary.max_ms, row.max_ms);
-        if (row.status === '4xx') summary.errors_4xx += row.requests;
-        else if (row.status === '5xx') summary.errors_5xx += row.requests;
-        else if (row.status === 'aborted') summary.aborted += row.requests;
-    }
     summary.mean_latency_ms = summary.requests ? summary.total_ms / summary.requests : null;
     return {
         summary,
