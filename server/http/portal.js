@@ -242,19 +242,19 @@ ${table(['Project', 'Your role', 'Environments', 'Apps', 'Created'], list.map((p
         const envs = project.environments || ['sandbox'];
         const assignable = role === 'owner' ? ['admin', 'developer', 'viewer'] : (role === 'admin' ? ['developer', 'viewer'] : []);
         page(req, res, {
-            title: project.name, crumbs: [{ label: 'Projects', href: '/projects' }, { label: project.name }],
+            title: project.name, scripts: ['js/copy.js'], crumbs: [{ label: 'Projects', href: '/projects' }, { label: project.name }],
             body: html`<h1>${project.name}</h1>${req.query.done ? notice(String(req.query.done).slice(0, 80), 'ok') : ''}
 ${archived ? notice('This project is archived: every app in it is revoked.', 'bad') : ''}
 <dl class="facts"><dt>State</dt><dd>${archived ? html`${badge('archived', 'bad')} since ${time(project.archived_at)}: every app in it is revoked` : 'Active'}</dd>
 <dt>Your role</dt><dd>${role || (req.viewer.staff ? 'staff (not a member)' : '—')}</dd>
 <dt>Environments</dt><dd>${envs.join(', ')}${project.environment_policy === 'sandbox' ? html` <span class="muted small">(production apps need staff to enable production for this project)</span>` : ''}</dd>
 <dt>Allowance</dt><dd>${(project.allowance || []).length ? html`<ul class="plain">${project.allowance.map((id) => html`<li><a href="/docs/capabilities/${id}"><code>${id}</code></a></li>`)}</ul>` : html`<span class="muted">empty: staff decide which capabilities this project's apps may hold</span>`}</dd>
-<dt>Created</dt><dd>${time(project.created_at)}</dd><dt>Project ID</dt><dd><span id="project-id">${code(project.id)}</span> <button type="button" class="copy" data-copy="#project-id">Copy</button></dd></dl>
+<dt>Created</dt><dd>${time(project.created_at)}</dd><dt>Project ID</dt><dd><span id="project-id">${code(project.id)}</span> <button type="button" class="copy" data-copy="#project-id" hidden>Copy</button></dd></dl>
 <p><a href="/projects/${project.id}/resources">Resources</a> · <a href="/projects/${project.id}/secrets">Secrets</a>${atLeast(role, 'admin') || req.viewer.staff ? html` · <a href="/projects/${project.id}/usage">Usage, quotas and errors</a> · <a href="/projects/${project.id}/audit">Audit log</a>` : ''}</p>
 
 <h2>Apps</h2>
 ${apps.ok ? table(['App', 'Environment', 'Type', 'Grants', 'Created'], (apps.data.apps || []).map((a) => [
-                html`<a href="/projects/${project.id}/apps/${a.id}">${a.name}</a><br><span class="muted small">App ID</span> <span id="app-id-${a.id}">${code(a.id)}</span> <button type="button" class="copy" data-copy="#app-id-${a.id}">Copy</button>${a.revoked_at ? html` ${badge('revoked', 'bad')}` : ''}`,
+                html`<a href="/projects/${project.id}/apps/${a.id}">${a.name}</a><br><span class="muted small">App ID</span> <span id="app-id-${a.id}">${code(a.id)}</span> <button type="button" class="copy" data-copy="#app-id-${a.id}" hidden>Copy</button>${a.revoked_at ? html` ${badge('revoked', 'bad')}` : ''}`,
                 a.environment, a.client_type, (a.grants || []).length, time(a.created_at),
             ]), { empty: 'No apps yet.' }) : problemBox(apps.problem, { title: 'Apps could not be loaded' })}
 ${!archived && atLeast(role, 'developer') ? html`<h3>Add an app</h3>
