@@ -30,10 +30,14 @@ const ORIGIN = 'https://openvibe.services';
             get: async (path) => { asked.push(path); throw new Error('the socket died before the answer'); },
         };
         const r = await crawlWrites(t, APP, () => ['x'], { anonymous: null, dev: 'D' }, { SENTINEL: 'sentinel-not-a-secret' }, { origin: ORIGIN });
-        assert.equal(r.expected, 2, 'the write route and path of the app, as two people');
-        assert.equal(r.asked, 2, 'both requests were asked');
-        assert.equal(r.answered, 0, 'neither one got an answer');
-        assert.equal(r.missed.length, 2, 'both are listed as missed');
+        assert.equal(r.expected, 6, 'the write route and path of the app, as two people, with the three bodies');
+        assert.equal(r.asked, 6, 'every one of the six requests was asked');
+        assert.equal(r.answered, 0, 'none of them got an answer');
+        assert.equal(r.missed.length, 6, 'all six are listed as missed');
+        assert.deepStrictEqual(r.missed.map((m) => m.split(' ').pop()).sort(), ['broken', 'broken', 'form', 'form', 'json', 'json'],
+            'two people, each with the body the parser refuses, the browser\'s form and the API client\'s JSON');
+        assert.deepStrictEqual(r.cases.map((c) => [c.name, c.expected, c.answered]), [['broken', 2, 0], ['form', 2, 0], ['json', 2, 0]],
+            'the three bodies are counted apart, and none of them got an answer');
     });
 
     await check('a write request that got an answer is coverage', async () => {
