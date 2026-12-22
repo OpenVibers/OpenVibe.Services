@@ -31,7 +31,8 @@ function createToolRoutes(ctx) {
     // ── OAuth callback helper ───────────────────────────────
     r.get('/oauth', (req, res) => {
         const clientId = typeof req.query.client_id === 'string' ? req.query.client_id.trim().slice(0, 40) : '';
-        const redirectUri = typeof req.query.redirect_uri === 'string' && req.query.redirect_uri ? req.query.redirect_uri.trim().slice(0, 500) : `${config.baseUrl}/oauth/test-callback`;
+        const testCallback = `${config.baseUrl}/oauth/test-callback`;
+        const redirectUri = typeof req.query.redirect_uri === 'string' && req.query.redirect_uri ? req.query.redirect_uri.trim().slice(0, 500) : testCallback;
         const scope = typeof req.query.scope === 'string' ? req.query.scope.trim().slice(0, 500) : '';
         let built = null;
         if (clientId) {
@@ -42,12 +43,12 @@ function createToolRoutes(ctx) {
             built = { url: `${config.network.url}/oauth/authorize?${q}`, verifier, challenge, state };
         }
         send(res, 200, {
-            viewer: req.viewer, config, path: req.originalUrl, title: 'OAuth callback helper', index: !clientId,
+            viewer: req.viewer, config, path: req.originalUrl, title: 'OAuth callback helper', index: !clientId, scripts: ['js/copy.js'],
             crumbs: [{ label: 'OAuth' }],
             body: html`<h1>Sign people in to your app (authorization code + PKCE)</h1>
-<dl class="facts"><dt>Authorize</dt><dd><code>${config.network.url}/oauth/authorize</code></dd><dt>Token</dt><dd><code>POST ${config.network.url}/oauth/token</code></dd><dt>Parameters</dt><dd><code>response_type</code>, <code>client_id</code>, <code>redirect_uri</code>, <code>state</code>, <code>code_challenge</code>, <code>code_challenge_method=S256</code>, <code>scope</code>, <code>code</code>, <code>code_verifier</code>, <code>audience</code>, <code>client_secret</code></dd></dl>
+<dl class="facts"><dt>Test callback</dt><dd><span id="test-callback">${code(testCallback)}</span> <button type="button" class="copy" data-copy="#test-callback" hidden>Copy</button> <span class="muted small">Register it on your app to try the flow before your own callback exists.</span></dd><dt>Authorize</dt><dd><code>${config.network.url}/oauth/authorize</code></dd><dt>Token</dt><dd><code>POST ${config.network.url}/oauth/token</code></dd><dt>Parameters</dt><dd><code>response_type</code>, <code>client_id</code>, <code>redirect_uri</code>, <code>state</code>, <code>code_challenge</code>, <code>code_challenge_method=S256</code>, <code>scope</code>, <code>code</code>, <code>code_verifier</code>, <code>audience</code>, <code>client_secret</code></dd></dl>
 <ol class="steps">
-<li><strong>Register a redirect URI</strong> on your app (project, then app, then redirect URIs). It must match exactly. https is required; <code>http://localhost</code>, <code>127.0.0.1</code> and <code>[::1]</code> are allowed for sandbox apps only. To try the flow before your own callback exists, register <code>${config.baseUrl}/oauth/test-callback</code>: it shows what Network sent and never uses it.</li>
+<li><strong>Register a redirect URI</strong> on your app (project, then app, then redirect URIs). It must match exactly. https is required; <code>http://localhost</code>, <code>127.0.0.1</code> and <code>[::1]</code> are allowed for sandbox apps only. To try the flow first, register the <strong>test callback</strong> from the list above: it shows what Network sent and never uses it.</li>
 <li><strong>Make a PKCE pair.</strong> A random <code>code_verifier</code> (43–128 characters) and <code>code_challenge = BASE64URL(SHA-256(code_verifier))</code>. Network requires <code>code_challenge_method=S256</code> for every app, public or confidential. The SDK does it: <code>createPkcePair()</code>, <code>startAuthorization()</code> in <a href="/docs/sdk/auth-browser"><code>openvibe-sdk/auth</code></a>.</li>
 <li><strong>Send the browser to</strong> <code>${config.network.url}/oauth/authorize</code> with <code>response_type=code</code>, <code>client_id</code> (your app id), <code>redirect_uri</code>, <code>state</code>, the challenge, and optionally <code>scope</code> (capability ids, which limit what the code can yield). <code>prompt=none</code> is refused for apps: a person always chooses to continue. A sandbox app can be authorized only by members of its project.</li>
 <li><strong>Network redirects back</strong> with <code>code</code> and your <code>state</code> (or <code>error</code>). Check the state. Authorization codes are single-use and expire after 5 minutes; a failed PKCE check burns the code.</li>
