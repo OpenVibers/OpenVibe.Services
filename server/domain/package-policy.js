@@ -21,7 +21,11 @@ const POLICY_VERSION = 1;
 const ALLOWED_HOSTS = new Set(['registry.npmjs.org', 'git.openvibe.codes']);
 const FIRST_PARTY_ARCHIVE = /^https:\/\/git\.openvibe\.codes\/api\/v1\/repos\/openvibers\/[a-z0-9._-]+\/archive\/v([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\.tar\.gz$/;
 const INTEGRITY = /^sha512-([A-Za-z0-9+/]+={0,2})$/;
+const EXACT_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const SPEC_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies'];
+const DIRECT_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies'];
+const MAP_FIELDS = [...SPEC_FIELDS, 'peerDependencies', 'peerDependenciesMeta'];
+const META_FIELDS = ['name', 'version', 'license', 'engines'];
 
 function readJson(file, label, problems) {
     let text;
@@ -32,6 +36,14 @@ function readJson(file, label, problems) {
     catch (e) { problems.push(`${label} is not valid JSON: ${e.message}`); return null; }
 }
 
+function canon(v) {
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]));
+    return v;
+}
+function sameJson(a, b) {
+    return JSON.stringify(canon(a === undefined || a === null ? {} : a)) === JSON.stringify(canon(b === undefined || b === null ? {} : b));
+}
 function sameSpecs(a, b) {
     const names = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
     return [...names].filter((name) => (a || {})[name] !== (b || {})[name]).sort();
@@ -63,12 +75,27 @@ function verifyProject({ dir = process.cwd() } = {}) {
         if (!lock.packages || typeof lock.packages !== 'object' || Array.isArray(lock.packages)) problems.push('package-lock.json carries no packages map');
         const lockRoot = lock.packages && lock.packages[''];
         if (!lockRoot || typeof lockRoot !== 'object') problems.push('package-lock.json has no root package entry');
+        if (typeof pkg.name !== 'string' || !pkg.name.trim()) problems.push('package.json has no package name');
+        if (typeof pkg.version !== 'string' || !EXACT_VERSION.test(pkg.version)) problems.push(`package.json version ${pkg.version === undefined ? '(missing)' : pkg.version} is not an exact version`);
         if (pkg && lockRoot) {
-            for (const field of SPEC_FIELDS) {
+            for (const field of META_FIELDS) {
+                const a = pkg[field], b = lockRoot[field];
+                if (field === 'name' || field === 'version') {
+                    if (a !== b) problems.push(`package.json and package-lock.json disagree on ${field}: ${a === undefined ? '(missing)' : a} vs ${b === undefined ? '(missing)' : b}`);
+                } else if (a !== undefined || b !== undefined) {
+                    if (!sameJson(a, b)) problems.push(`package.json and package-lock.json disagree on ${field}`);
+                }
+            }
+            for (const field of MAP_FIELDS) {
+                if (field === 'peerDependenciesMeta') {
+                    if (!sameJson(pkg[field], lockRoot[field])) problems.push(`package.json and package-lock.json disagree on ${field}`);
+                    continue;
+                }
                 const diff = sameSpecs(pkg[field], lockRoot[field]);
                 if (diff.length) problems.push(`package.json and package-lock.json disagree on ${field}: ${diff.join(', ')}`);
             }
-            for (const field of SPEC_FIELDS) {
+            for (const field of MAP_FIELDS) {
+                if (field === 'peerDependenciesMeta') continue;
                 for (const name of Object.keys(pkg[field] || {})) {
                     const spec = String(pkg[field][name] || '');
                     if (/^(git\+|file:|link:|portal:|workspace:|npm:)/.test(spec)) problems.push(`${field}.${name} uses a refused source spec (${spec})`);
@@ -81,7 +108,7 @@ function verifyProject({ dir = process.cwd() } = {}) {
                 const name = key.replace(/^.*node_modules\//, '');
                 if (!entry || typeof entry !== 'object') { problems.push(`${key} has no lock entry`); continue; }
                 if (entry.link === true) problems.push(`${key} is a link (refused)`);
-                if (typeof entry.version !== 'string' || !/^[0-9A-Za-z][0-9A-Za-z._+-]{0,127}$/.test(entry.version)) problems.push(`${key} has no exact version`);
+                if (typeof entry.version !== 'string' || !EXACT_VERSION.test(entry.version)) problems.push(`${key} has no exact version`);
                 const integrity = typeof entry.integrity === 'string' ? entry.integrity : '';
                 const m = INTEGRITY.exec(integrity);
                 if (!m) problems.push(`${key} lacks sha512 integrity`);
@@ -95,7 +122,7 @@ function verifyProject({ dir = process.cwd() } = {}) {
             }
         }
         // Every direct dependency must resolve at the top level of the lock.
-        for (const field of SPEC_FIELDS) {
+        for (const field of DIRECT_FIELDS) {
             for (const name of Object.keys(pkg[field] || {})) {
                 const key = `node_modules/${name}`;
                 if (!lock.packages || !lock.packages[key]) problems.push(`${field}.${name} is not resolved in package-lock.json`);

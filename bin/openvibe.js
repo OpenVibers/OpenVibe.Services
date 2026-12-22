@@ -28,7 +28,7 @@ const { verifyProject, POLICY_VERSION } = require('../server/domain/package-poli
 const EXIT = { OK: 0, ERROR: 1, USAGE: 2, REFUSED: 3 };
 const BASE_DEFAULT = 'https://openvibe.services';
 const INSTALL_ARGS = ['ci', '--ignore-scripts', '--no-audit', '--no-fund'];
-const CONTRACT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const CONTRACT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:@[0-9]{1,4})?$/;
 const SERVICE_RE = /^[a-z][a-z0-9-]{0,40}$/;
 const APP_RE = /^app_[0-9A-HJKMNP-TV-Z]{26}$/;
 const REL_RE = /^rel_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -99,8 +99,8 @@ function parseArgv(argv) {
     return opts;
 }
 
-function needArgs(opts, min, usage) {
-    if (opts._.length < min) throw new CliError('cli.usage', `usage: ${usage}`, EXIT.USAGE);
+function exactArgs(args, count, usage) {
+    if (args.length !== count) throw new CliError('cli.usage', `usage: ${usage}`, EXIT.USAGE);
 }
 
 async function request(ctx, method, route, body, acceptStatuses = null) {
@@ -135,19 +135,19 @@ function printJson(ctx, value) { ctx.stdout.write(`${JSON.stringify(value, null,
 async function productCommand(ctx, scope, command, args, opts) {
     if (scope === 'docs') {
         if (command === 'versions') {
-            if (args.length > 0) throw new CliError('cli.usage', 'usage: openvibe docs versions', EXIT.USAGE);
+            exactArgs(args, 0, 'openvibe docs versions');
             const v = await request(ctx, 'GET', '/api/v1/docs/versions');
             if (opts.json) return printJson(ctx, v);
             return print(ctx, `OpenVibe.Services reference generated at ${v.generated_at} from openvibe-contracts v${v.contracts}${v.contracts_tag ? ` (${v.contracts_tag})` : ''} and openvibe-sdk v${v.sdk}${v.sdk_tag ? ` (${v.sdk_tag})` : ''}: ${v.contracts_count} contracts, ${v.capabilities_count} capabilities.`);
         }
         if (command === 'contract') {
-            needArgs({ _: args }, 1, 'openvibe docs contract <id>');
+            exactArgs(args, 1, 'openvibe docs contract <id>[@major]');
             const id = args[0];
-            if (!CONTRACT_RE.test(id)) throw new CliError('cli.usage', 'contract id must be letters, digits, dots, dashes or underscores', EXIT.USAGE);
+            if (!CONTRACT_RE.test(id)) throw new CliError('cli.usage', 'contract id must be letters, digits, dots, dashes or underscores, optionally @major', EXIT.USAGE);
             return printJson(ctx, await request(ctx, 'GET', `/docs/contracts/${encodeURIComponent(id)}.json`));
         }
         if (command === 'api') {
-            needArgs({ _: args }, 1, 'openvibe docs api <service>');
+            exactArgs(args, 1, 'openvibe docs api <service>');
             const service = args[0];
             if (!SERVICE_RE.test(service)) throw new CliError('cli.usage', 'service must be lowercase letters, digits or dashes', EXIT.USAGE);
             return printJson(ctx, await request(ctx, 'GET', `/docs/api/${encodeURIComponent(service)}.json`));
@@ -155,7 +155,7 @@ async function productCommand(ctx, scope, command, args, opts) {
         throw new CliError('cli.usage', `unknown docs command ${command || '(none)'}; use versions, contract or api`, EXIT.USAGE);
     }
     if (scope === 'releases') {
-        needArgs({ _: args }, 1, 'openvibe releases <app_id>');
+        exactArgs(args, 1, 'openvibe releases <app_id>');
         const app = args[0];
         if (!APP_RE.test(app)) throw new CliError('cli.usage', 'app id must look like app_…', EXIT.USAGE);
         const v = await request(ctx, 'GET', `/api/v1/apps/${encodeURIComponent(app)}/releases`);
@@ -165,7 +165,7 @@ async function productCommand(ctx, scope, command, args, opts) {
         return undefined;
     }
     if (scope === 'release') {
-        needArgs({ _: args }, 1, 'openvibe release <release_id>');
+        exactArgs(args, 1, 'openvibe release <release_id>');
         const id = args[0];
         if (!REL_RE.test(id)) throw new CliError('cli.usage', 'release id must look like rel_…', EXIT.USAGE);
         const v = await request(ctx, 'GET', `/api/v1/releases/${encodeURIComponent(id)}`);
@@ -177,7 +177,7 @@ async function productCommand(ctx, scope, command, args, opts) {
         return undefined;
     }
     if (scope === 'validate') {
-        needArgs({ _: args }, 2, 'openvibe validate <app|mod> <manifest.json>');
+        exactArgs(args, 2, 'openvibe validate <app|mod> <manifest.json>');
         const kind = args[0];
         if (!['app', 'mod'].includes(kind)) throw new CliError('cli.usage', 'kind must be app or mod', EXIT.USAGE);
         let text;
@@ -221,9 +221,8 @@ function packagesCommand(ctx, command, args, opts) {
     if (args.length > 1) throw new CliError('cli.usage', `usage: openvibe packages ${command} [dir]`, EXIT.USAGE);
     const dir = path.resolve(ctx.cwd, args[0] || '.');
     const report = verifyProject({ dir });
-    packageReport(ctx, report, opts);
-    if (!report.ok) return EXIT.REFUSED;
-    if (command === 'verify') return EXIT.OK;
+    if (!report.ok) { packageReport(ctx, report, opts); return EXIT.REFUSED; }
+    if (command === 'verify') { packageReport(ctx, report, opts); return EXIT.OK; }
     const record = {
         at: new Date().toISOString(),
         dir,
@@ -234,11 +233,36 @@ function packagesCommand(ctx, command, args, opts) {
         dry_run: !!opts.dryRun,
     };
     if (opts.auditFile) appendAudit(opts.auditFile, record);
-    if (!opts.json) print(ctx, `Install audit: policy v${report.policy_version} digest ${report.digest}; npm ${INSTALL_ARGS.join(' ')}`);
-    if (opts.dryRun) return EXIT.OK;
-    const r = ctx.runner ? ctx.runner('npm', INSTALL_ARGS, { cwd: dir, stdio: 'inherit' }) : spawnSync('npm', INSTALL_ARGS, { cwd: dir, stdio: 'inherit' });
+    if (opts.dryRun) {
+        packageReport(ctx, report, opts);
+        if (!opts.json) print(ctx, `Install audit: policy v${report.policy_version} digest ${report.digest}; npm ${INSTALL_ARGS.join(' ')}`);
+        return EXIT.OK;
+    }
+    if (!opts.json) {
+        packageReport(ctx, report, opts);
+        print(ctx, `Install audit: policy v${report.policy_version} digest ${report.digest}; npm ${INSTALL_ARGS.join(' ')}`);
+    }
+    // Under --json the subprocess never shares stdout: npm's output and status are carried in the one JSON result,
+    // and a non-zero run is always exit 1 (never npm's own 2/3, which are this CLI's usage/refused codes).
+    const io = opts.json ? { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' } : { stdio: 'inherit' };
+    const r = ctx.runner ? ctx.runner('npm', INSTALL_ARGS, { cwd: dir, ...io }) : spawnSync('npm', INSTALL_ARGS, { cwd: dir, ...io });
+    const failed = !!(r && (r.error || r.status !== 0));
+    if (opts.json) {
+        printJson(ctx, {
+            ...report,
+            install: {
+                command: `npm ${INSTALL_ARGS.join(' ')}`,
+                status: r && typeof r.status === 'number' ? r.status : null,
+                ...(r && r.error ? { error: String(r.error.message || r.error) } : {}),
+                stdout: r && typeof r.stdout === 'string' ? r.stdout : '',
+                stderr: r && typeof r.stderr === 'string' ? r.stderr : '',
+            },
+        });
+        return failed ? EXIT.ERROR : EXIT.OK;
+    }
     if (r && r.error) { ctx.stderr.write(`could not run npm: ${r.error.message}\n`); return EXIT.ERROR; }
-    return r && typeof r.status === 'number' ? r.status : EXIT.ERROR;
+    if (r && r.status !== 0) { ctx.stderr.write(`npm exited with status ${r.status}\n`); return EXIT.ERROR; }
+    return EXIT.OK;
 }
 
 /**
