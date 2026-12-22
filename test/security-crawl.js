@@ -138,7 +138,7 @@ function writePaths(app, values, { extra = [] } = {}) {
 }
 
 /**
- * Every write route with a broken body, as every person: the same matrix as the crawl (every write route
+ * Every write route with every body, as every person: the same matrix as the crawl (every write route
  * and path, every person, one address per request) and the same counted requests. The write half was the
  * other way the file reached a secret. A request that never reached the app is counted as asked but not as
  * answered, and the test says every one of them must have been answered.
@@ -151,42 +151,126 @@ const WELL_FORMED = JSON.stringify({ title: 'x', body: 'x', visibility: 'public'
  *  x-requested-with (`share.csrf` - a guard mounted in front of the routes), and a service refuses a signed-in
  *  write that does not come from this site (`request.cross_site` - the route's own cross-site check). */
 const GUARD_CODES = ['share.csrf', 'request.cross_site'];
-async function crawlWrites(t, app, values, people, needles, { concurrency = WRITE_CONCURRENCY, body = BROKEN, bodies = null, origin = null, extra = [] } = {}) {
+/**
+ * The three bodies a write can arrive in, and the case each one is counted as: the body the parser refuses
+ * (no browser sends it), the one a browser sends (a form, with the token the app issued for the person who
+ * sends it) and the one an API client sends (JSON). Every write route is asked all three, as every person,
+ * and the answer each one gets says what the route did with it: the route's own answer, a refusal the app
+ * names, or the app's own error page.
+ */
+const BODIES = [
+    { name: 'broken', body: BROKEN },
+    { name: 'form', form: { name: 'x', environment: 'sandbox', value: 'v', capability: 'services.resource.read' } },
+    { name: 'json', body: WELL_FORMED },
+];
+/** The content type of an answer, as a lower-case string ('' when the answer did not say). */
+function contentType(r) {
+    try { return String((r.headers && r.headers.get && r.headers.get('content-type')) || '').toLowerCase(); } catch { return ''; }
+}
+/** The JSON body of an answer, when it has one (null otherwise). */
+function jsonOf(text) {
+    if (!text || text[0] !== '{') return null;
+    try { return JSON.parse(text); } catch { return null; }
+}
+/**
+ * The name the app gives its answer: the code of a JSON answer (or the error it names), the title of a page,
+ * or the answer's own text. Every answer is named, so a refusal can be told apart from the route's own
+ * answer without guessing.
+ */
+function nameOf(r) {
+    const text = r && typeof r.text === 'string' ? r.text : '';
+    if (!text) return '(empty)';
+    const type = contentType(r);
+    const body = jsonOf(text);
+    if (body) {
+        if (typeof body.code === 'string') return body.code;
+        if (typeof body.error === 'string') return body.error;
+        if (typeof body.type === 'string') return String(body.type).split('/').pop();
+        return '(json)';
+    }
+    const m = /<title>([^<]*)<\/title>/i.exec(text);
+    if (m) return m[1].trim().replace(/ \u00b7 [^\u00b7]+$/, '');
+    if (type && !type.startsWith('text/')) return '(' + type.split('/').pop() + ')';
+    return text.replace(/\s+/g, ' ').trim().slice(0, 64) || '(empty)';
+}
+/**
+ * What the answer was: the route's own answer, a refusal the app names (a guard in front of the route), the
+ * app's own error page, or a first-party guard's answer. The name is what the app called it, so a refusal
+ * can be told apart from the handler's answer without guessing.
+ */
+function kindOf(r, refusals) {
+    const name = nameOf(r);
+    if (GUARD_CODES.includes(codeOf(r))) return { kind: 'guarded', name };
+    if ((refusals || []).includes(name)) return { kind: 'refused', name };
+    if (r.status >= 500) return { kind: 'error', name };
+    return { kind: 'own', name };
+}
+async function crawlWrites(t, app, values, people, needles, { concurrency = WRITE_CONCURRENCY, bodies = BODIES, origin = null, extra = [], refusals = [] } = {}) {
     if (!origin) throw new Error('crawlWrites needs the app origin (config.baseUrl): a write without it is not the request a browser makes');
-    // The bodies are the cases: the parser's refusal and the handler's own answer are two, and the matrix
-    // counts them apart, so a crawl that asked one body only was never the matrix it claimed to be.
-    const list = Array.isArray(bodies) && bodies.length ? bodies : [body];
+    // The bodies are the cases: the body the parser refuses, the body a browser sends and the body an API
+    // client sends are three, and the matrix counts them apart, so a crawl that asked one body only was
+    // never the matrix it claimed to be.
+    const list = Array.isArray(bodies) && bodies.length ? bodies : BODIES;
     const tasks = [];
     for (const { method, path: p } of writePaths(app, values, { extra })) {
         for (const [who, as] of Object.entries(people)) {
-            for (const b of list) tasks.push({ who, as, method, path: p, body: b });
+            for (let bi = 0; bi < list.length; bi++) tasks.push({ who, as, method, path: p, body: list[bi], bi });
         }
     }
     const found = [];
     const statuses = {};
     const codes = {};
     const guarded = [];
+    // The cases, counted apart, and the routes and the people inside each of them: what each answer was, so
+    // the claim can say which routes reached their own handler and which ones were turned away.
+    const cases = list.map((b) => ({ name: b.name, expected: 0, answered: 0, own: 0, refused: 0, guarded: 0, error: 0, names: {}, refusals: {}, routes: {} }));
     let answered = 0;
     let asked = 0;
     const missed = [];
     const queue = [...tasks];
+    const bump = (o, k) => { o[k] = (o[k] || 0) + 1; };
     await Promise.all(Array.from({ length: concurrency }, async () => {
         while (queue.length) {
             const task = queue.shift();
             asked++;
+            // The body the route can read: a form goes as a form (the harness adds the token the app issued
+            // for that person), a JSON body as JSON.
+            const headers = { origin, 'sec-fetch-site': 'same-origin', 'x-forwarded-for': nextAddress() };
+            const opts = { method: task.method.toUpperCase(), ...(task.as ? { as: task.as } : {}), headers };
+            if (task.body.form) opts.form = task.body.form;
+            else { opts.body = task.body.body; headers['content-type'] = 'application/json'; }
             let r;
-            try { r = await t.get(task.path, { method: task.method.toUpperCase(), ...(task.as ? { as: task.as } : {}), body: task.body, headers: { "content-type": "application/json", origin, "sec-fetch-site": "same-origin", "x-forwarded-for": nextAddress() } }); } catch (e) { r = { status: 0, text: "", headers: {} }; missed.push(task.who + " " + task.method + " " + task.path); }
+            try { r = await t.get(task.path, opts); } catch (e) { r = { status: 0, text: '', headers: {} }; missed.push(task.who + ' ' + task.method + ' ' + task.path + ' ' + task.body.name); }
             if (r.status) answered++;
-            const cls = r.status ? String(r.status)[0] + "xx" : "none";
+            const cls = r.status ? String(r.status)[0] + 'xx' : 'none';
             statuses[cls] = (statuses[cls] || 0) + 1;
-            // Which handler answered: the code the answer carries, and the guard's own answer by name.
+            // Which handler answered, and what it called itself.
             const code = codeOf(r);
             if (code) codes[code] = (codes[code] || 0) + 1;
-            if (GUARD_CODES.includes(code)) guarded.push(task.who + " " + task.method + " " + task.path);
-            for (const l of leaks(r, needles)) found.push(task.who + ": " + task.method + " " + task.path + " to " + r.status + " carries " + l.label + " in its " + l.where);
+            const { kind, name } = kindOf(r, refusals);
+            if (kind === 'guarded') guarded.push(task.who + ' ' + task.method + ' ' + task.path);
+            // The case, and the route and the person inside it: the outcome belongs to a method, a path, an
+            // actor and a body case.
+            const rec = cases[task.bi];
+            rec.expected++;
+            if (r.status) rec.answered++;
+            bump(rec, kind);
+            bump(rec.names, name);
+            if (kind === 'refused') bump(rec.refusals, name);
+            const key = task.method.toUpperCase() + ' ' + task.path;
+            const route = rec.routes[key] || (rec.routes[key] = { own: 0, refused: 0, guarded: 0, error: 0, names: {}, refusals: {}, actors: {}, statuses: {} });
+            bump(route, kind);
+            bump(route.names, name);
+            if (kind === 'refused') bump(route.refusals, name);
+            route.statuses[r.status] = (route.statuses[r.status] || 0) + 1;
+            const actor = route.actors[task.who] || (route.actors[task.who] = { own: 0, refused: 0, guarded: 0, error: 0, names: {}, refusals: {} });
+            bump(actor, kind);
+            bump(actor.names, name);
+            if (kind === 'refused') bump(actor.refusals, name);
+            for (const l of leaks(r, needles)) found.push(task.who + ': ' + task.method + ' ' + task.path + ' (' + task.body.name + ') to ' + r.status + ' carries ' + l.label + ' in its ' + l.where);
         }
     }));
-    return { found, answered, asked, missed, expected: tasks.length, statuses, codes, guarded };
+    return { found, answered, asked, missed, expected: tasks.length, statuses, codes, guarded, cases };
 }
 /** The code an answer carries in its JSON body, when it has one ('' otherwise). */
 function codeOf(r) {
@@ -194,4 +278,4 @@ function codeOf(r) {
     if (!text || text[0] !== '{') return '';
     try { const b = JSON.parse(text); return b && typeof b.code === 'string' ? b.code : ''; } catch { return ''; }
 }
-module.exports = { GET_CONCURRENCY, WRITE_CONCURRENCY, writePaths, crawlWrites, listRoutes, expand, getPaths, leaks, crawl, nextAddress, BROKEN, WELL_FORMED, GUARD_CODES};
+module.exports = { GET_CONCURRENCY, WRITE_CONCURRENCY, writePaths, crawlWrites, listRoutes, expand, getPaths, leaks, crawl, nextAddress, BROKEN, WELL_FORMED, BODIES, GUARD_CODES, nameOf, kindOf, contentType };
