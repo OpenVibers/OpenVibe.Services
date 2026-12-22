@@ -64,6 +64,7 @@ function renderPage(o) {
     const feedLinks = seo.feedLinkTags({
         rss: `${String(o.config.baseUrl).replace(/\/+$/, '')}/feed.xml`,
         atom: `${String(o.config.baseUrl).replace(/\/+$/, '')}/feed.atom`,
+        json: `${String(o.config.baseUrl).replace(/\/+$/, '')}/feed.json`,
         title: 'OpenVibe.Services releases',
     });
     const nav = {
