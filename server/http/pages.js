@@ -30,6 +30,7 @@ const { csrfToken, checkCsrf, sameOrigin } = require('../auth/forms');
 const { TABLES } = require('../db');
 const home = require('./home');
 const { EVENT_TYPES } = require('../events/outbox');
+const { telemetryReport, parseDays, WINDOWS } = require('../domain/telemetry-report');
 
 const ROOT = path.join(__dirname, '..', '..');
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
@@ -324,6 +325,7 @@ ${signedIn ? releaseActions(req, rel) : ''}
         page(req, res, {
             title: 'Staff: trust tiers', crumbs: [{ label: 'Staff' }],
             body: html`<h1>Trust tiers</h1>${req.query.done ? notice('Saved.', 'ok') : ''}
+<p><a href="/staff/telemetry">Request telemetry</a>: what Services recorded for its own routes, with latency and error counts.</p>
 <p>Tiers follow <a href="/docs/adr/ADR-013">ADR-013</a>: <code>unreviewed</code> (the default), <code>reviewed</code>, <code>first-party</code>. Metadata only: a tier never grants, allows or bypasses anything. Grants and allowances are set in Network.</p>
 <form method="post" action="/staff/trust" class="stack">${csrfField(csrfToken(config, req.viewer))}
 <label>App id <input name="app_id" required pattern="app_[0-9A-HJKMNP-TV-Z]{26}"></label>
@@ -341,6 +343,39 @@ ${signedIn ? releaseActions(req, rel) : ''}
         } catch (err) {
             page(req, res, { title: 'Staff', body: problemBox({ status: err.status || 422, code: err.code || 'trust.invalid', detail: err.message }) }, err.status || 422);
         }
+    });
+
+    // ── Staff: request telemetry (plan new 345) ─────────────
+    r.get('/staff/telemetry', async (req, res, next) => {
+        const staff = !!req.viewer.staff;
+        if (!staff) {
+            if (req.query.format === 'json') {
+                return contracts.http.sendProblem(res, req.viewer.kind === 'user' ? 403 : 401, req.viewer.kind === 'user' ? 'staff.required' : 'auth.required',
+                    { detail: 'request telemetry is for Services staff', ctx: req.ov });
+            }
+            return page(req, res, { title: 'Staff', body: html`<h1>Staff only</h1><p>Request telemetry is for Services staff.</p>` }, req.viewer.kind === 'user' ? 403 : 401);
+        }
+        try {
+            const report = await telemetryReport(ctx.store.db, { days: parseDays(req.query.days), now: ctx.store.now });
+            if (req.query.format === 'json') return res.set('Cache-Control', 'no-store').json(report);
+            const s = report.summary;
+            const ms = (v) => (v == null ? '—' : `${Number(v).toFixed(1)} ms`);
+            const count = (v) => Number(v || 0).toLocaleString('en-US');
+            const win = WINDOWS.map((d) => html`<a href="/staff/telemetry?days=${d}"${d === s.days ? raw(' aria-current="page"') : ''}>${d === 1 ? '24 h' : `${d} days`}</a>`);
+            page(req, res, {
+                title: 'Staff: request telemetry', crumbs: [{ label: 'Staff', href: '/staff' }, { label: 'Telemetry' }],
+                body: html`<h1>Request telemetry</h1>
+<p class="muted small">Window: ${win.length ? html`${win[0]}${raw(' · ')}${win[1]}${raw(' · ')}${win[2]}` : ''}. Services records one aggregated <code>http.request</code> sample per route template, method and status class per flush (plus the in-flight, latency-p95 and event-loop-lag gauges); samples older than 14 days are pruned. Health, readiness, metrics, sign-in, <code>/shared</code> and static files are skipped. No raw URL, token or client id is stored.</p>
+${s.requests === 0 ? html`<div class="notice">No request telemetry has been recorded in the last ${s.days === 1 ? '24 hours' : `${s.days} days`}. The collector writes aggregated samples once a minute (and on graceful stop); this page is empty until the first sample is stored.</div>` : ''}
+<h2>Totals</h2>
+${table(['Requests', '4xx', '5xx', 'Aborted', 'Mean latency', 'Max latency', 'Routes'], [[count(s.requests), count(s.errors_4xx), count(s.errors_5xx), count(s.aborted), ms(s.mean_latency_ms), ms(s.max_ms), count(s.routes)]])}
+<h2>Routes</h2>
+${table(['Route', 'Method', 'Status', 'Requests', 'Mean', 'Max', 'Last sample'], report.routes.map((r) => [code(r.route), r.method, r.status, count(r.requests), ms(r.mean_latency_ms), ms(r.max_ms), time(r.last_at)]), { empty: 'No route samples in this window.' })}
+<h2>Telemetry operations available</h2>
+${table(['Operation', 'Samples', 'Last sample'], report.operations.map((o) => [code(o.operation), count(o.samples), time(o.last_at)]), { empty: 'No telemetry samples recorded yet.' })}
+<p class="muted small">Read as JSON for a dashboard with <a href="/staff/telemetry?format=json&amp;days=${s.days}">?format=json&amp;days=${s.days}</a>.</p>`,
+            });
+        } catch (e) { next(e); }
     });
 
     // ── Discovery: robots.txt, sitemap.xml, llms.txt, llms-full.txt and the home page's JSON-LD (http/discovery.js,
