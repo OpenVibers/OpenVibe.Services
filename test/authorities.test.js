@@ -18,12 +18,15 @@ const { check, done } = require('./helpers/app');
 
 const quiet = { warn() {}, log() {}, error() {} };
 // Static hosting's index is Space's since contracts 0.150.0 (the engine moved from Host, plan T20); Zone's zones since 0.173.0.
-const AUTHORITIES = ['actor', 'bot', 'chat', 'community', 'events', 'media', 'network', 'openre', 'space', 'watch', 'zone'];
+// AI's batches (plan item 212) join when a Contracts release turns ai.resource.read active: planned at 0.487.0, so the pin
+// bump that activates it passes here unchanged (test/ai-authority.test.js shows what it adds).
+const AI_ACTIVE = contracts.capabilities.get('ai.resource.read').status === 'active';
+const AUTHORITIES = [...(AI_ACTIVE ? ['ai'] : []), 'actor', 'bot', 'chat', 'community', 'events', 'media', 'network', 'openre', 'space', 'watch', 'zone'];
 
 async function main() {
-    await check('the pin lists twelve active <id>.resource.read capabilities, eleven of them authorities', () => {
+    await check('the pin lists twelve active <id>.resource.read capabilities (thirteen with AI), all but Services authorities', () => {
         const ids = contracts.capabilities.manifests.filter((c) => /^([a-z][a-z0-9-]{0,31})\.resource\.read$/.test(c.id) && c.status === 'active').map((c) => c.id).sort();
-        assert.deepStrictEqual(ids, ['actor.resource.read', 'bot.resource.read', 'chat.resource.read', 'community.resource.read', 'events.resource.read',
+        assert.deepStrictEqual(ids, [...(AI_ACTIVE ? ['ai.resource.read'] : []), 'actor.resource.read', 'bot.resource.read', 'chat.resource.read', 'community.resource.read', 'events.resource.read',
             'media.resource.read', 'network.resource.read', 'openre.resource.read', 'services.resource.read', 'space.resource.read', 'watch.resource.read',
             'zone.resource.read']);
         assert.strictEqual(contracts.capabilities.get('host.resource.read').status, 'retired', 'Host serves no hosting index since 0.150.0');
@@ -47,6 +50,7 @@ async function main() {
             openre: 'http://127.0.0.1:4500',
             community: 'http://127.0.0.1:4200',
             zone: 'http://127.0.0.1:5050',
+            ...(AI_ACTIVE ? { ai: 'http://127.0.0.1:4700' } : {}),
         };
         for (const [id, origin] of Object.entries(expected)) {
             const a = registry.get(id);

@@ -4,6 +4,11 @@ Notable changes to OpenVibe.Services. The service is unreleased; everything belo
 
 ## Unreleased
 
+- **AI's batches join the resource index on the pin bump that activates `ai.resource.read`** (plan item 212). The
+  capability is planned at the pin, so AI is not read yet; the release that turns it active adds AI (its manifest
+  origin, audience `openvibe.ai`, no control) with no code change here, and `test/authorities.test.js` already expects
+  it. "Your resources" and a project's page colour a batch's states (running, succeeded, expired) and offer no button
+  on a batch. `createAuthorities` takes an optional contracts view for the test. `test/ai-authority.test.js`.
 - **Money words (D12): Balance, Vibes and Vibes Pay.** The project page from D9 is now the
   project's **Balance** at `/projects/:project/balance` (the old `/credits` address 301s to it), with **Add money**,
   a sandbox Balance shown apart, and the old public word gone from every page. New developer guides: `/docs/vibes` (what Vibes are;
