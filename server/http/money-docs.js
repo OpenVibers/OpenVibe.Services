@@ -13,7 +13,8 @@
  */
 
 const { asyncRouter } = require('./router');
-const { html } = require('../render/html');
+const { html, raw } = require('../render/html');
+const { jumpLinks } = require('../render/short');
 const { send } = require('../render/layout');
 
 const BILLING = 'https://billing.openvibe.network';
@@ -43,7 +44,7 @@ function createMoneyDocsRoutes(appCtx) {
   <p class="mx-lede">Vibes are OpenVibe's social currency: whole numbers, bought with money, spent on tips, cheers,
   paid messages, consumer tools and in-app items. They are never earned, and they are not cash.</p>
   ${preview()}
-  <nav class="mx-jump" aria-label="On this page"><a href="#what">What Vibes are</a><a href="#steps">Pay step by step</a><a href="#sdk">Server SDK</a><a href="#http">Plain HTTP</a><a href="#webhooks">Webhooks</a><a href="#sandbox">Sandbox</a><a href="#refunds">Refunds</a><a href="#payouts">Payouts</a><a href="#limits">Limits</a></nav>
+  ${raw(jumpLinks([{ href: '#what', label: 'What Vibes are' }, { href: '#steps', label: 'Pay step by step' }, { href: '#sdk', label: 'Server SDK' }, { href: '#http', label: 'Plain HTTP' }, { href: '#webhooks', label: 'Webhooks' }, { href: '#sandbox', label: 'Sandbox' }, { href: '#refunds', label: 'Refunds' }, { href: '#payouts', label: 'Payouts' }, { href: '#limits', label: 'Limits' }]))}
 </header>
 
 <section class="mx-card" id="what" aria-labelledby="what-h">
@@ -176,7 +177,7 @@ function createMoneyDocsRoutes(appCtx) {
   professional usage — the AI API, the Exchange, compute, developer tools and team plans. Vibes are for tips and
   consumer products; <a href="/docs/vibes">the Vibes guide</a> is separate.</p>
   ${preview()}
-  <nav class="mx-jump" aria-label="On this page"><a href="#who">Who holds one</a><a href="#usage">How usage bills</a><a href="#read">Read it</a><a href="#add">Add money</a><a href="#move">Move money</a><a href="#sandbox">Sandbox</a><a href="#words">The words</a></nav>
+  ${raw(jumpLinks([{ href: '#who', label: 'Who holds one' }, { href: '#usage', label: 'How usage bills' }, { href: '#read', label: 'Read it' }, { href: '#add', label: 'Add money' }, { href: '#move', label: 'Move money' }, { href: '#sandbox', label: 'Sandbox' }, { href: '#words', label: 'The words' }]))}
 </header>
 
 <section class="mx-card" id="who" aria-labelledby="who-h">

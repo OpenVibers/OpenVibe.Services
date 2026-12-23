@@ -17,6 +17,7 @@ const { send } = require('../render/layout');
 const webhooks = require('../domain/webhooks');
 const manifests = require('../domain/manifests');
 const { pkcePair } = require('../auth/sso');
+const { jumpLinks } = require('../render/short');
 
 function createToolRoutes(ctx) {
     const { config, docs, actorLimits } = ctx;
@@ -97,7 +98,7 @@ ${got.code ? html`<h2>Exchange it (on your server)</h2>
         viewer: req.viewer, config, path: '/tools/webhooks', title: 'Webhook tester', index: true, scripts: ['js/webhook.js'],
         crumbs: [{ label: 'Webhooks' }],
         body: html`<h1>Webhook tester and signed-event inspector</h1>
-<p class="jump"><a href="#verify-delivery">Verify a delivery</a> · <a href="#sample-delivery">Generate a sample delivery</a></p>
+${raw(jumpLinks([{ href: '#verify-delivery', label: 'Verify a delivery' }, { href: '#sample-delivery', label: 'Generate a sample delivery' }]))}
 <details class="webhook-prose"><summary>How signing works</summary>
 <p>OpenVibe.Events delivers each event as <code>POST</code> with the body <code>{"event": &lt;envelope&gt;}</code> (no sequence number: dedupe on the event id) and these headers, signed with your subscription secret:</p>
 <ul>

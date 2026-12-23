@@ -8,7 +8,8 @@
  */
 
 const { asyncRouter } = require('./router');
-const { html } = require('../render/html');
+const { html, raw } = require('../render/html');
+const { jumpLinks } = require('../render/short');
 const { send } = require('../render/layout');
 const { usd, cost } = require('../domain/model-catalog');
 
@@ -31,7 +32,7 @@ function createAiDocsRoutes(appCtx) {
   <h1>One API for every model, priced to the nano-dollar</h1>
   <p class="mx-lede">Use the OpenAI or the Anthropic SDK you already have. Name an exact model build, or let OpenVibe pick within your rules. Every answer says which model ran, where, at what price.</p>
   <p class="mx-note" role="note"><b>Preview.</b> This describes the API as the AI Exchange opens it; until then the catalog and the prices are examples.</p>
-  <nav class="mx-jump" aria-label="On this page"><a href="#start">Start</a><a href="#models">Models</a><a href="#answer">What every answer says</a><a href="#prices">Prices and caps</a><a href="#stream">Streaming</a><a href="#errors">Errors</a><a href="#keys">Your keys, privacy, sandbox</a></nav>
+  ${raw(jumpLinks([{ href: '#start', label: 'Start' }, { href: '#models', label: 'Models' }, { href: '#answer', label: 'What every answer says' }, { href: '#prices', label: 'Prices and caps' }, { href: '#stream', label: 'Streaming' }, { href: '#errors', label: 'Errors' }, { href: '#keys', label: 'Your keys, privacy, sandbox' }]))}
 </header>
 
 <section class="mx-card" id="start" aria-labelledby="start-h">
