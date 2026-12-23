@@ -48,7 +48,7 @@ async function fakeFetch(url, opts = {}) {
         assert.strictEqual(init.headers.get('access-control-allow-origin'), '*');
         assert.strictEqual((await rpc({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202, 'a notification has no answer');
         const list = (await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).body.result.tools.map((t) => t.name);
-        assert.deepStrictEqual(list, ['openvibe_sites', 'openvibe_operations', 'openvibe_get', 'openvibe_search', 'openvibe_execute']);
+        assert.deepStrictEqual(list, ['openvibe_sites', 'openvibe_operations', 'openvibe_get', 'openvibe_search', 'openvibe_execute', 'chat_archive_search']);
         assert.strictEqual((await rpc({ jsonrpc: '2.0', id: 3, method: 'nope' })).body.error.code, -32601);
         assert.strictEqual((await rpc([])).body.error.code, -32600);
         assert.strictEqual((await rpc({ jsonrpc: '2.0', id: 4, method: 'ping' }, { 'mcp-protocol-version': '1999-01-01' })).status, 400);
