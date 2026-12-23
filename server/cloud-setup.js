@@ -4,7 +4,8 @@
  * capacity — the account itself, its funding, its region and its tier — each a row of its own with its own proof.
  *
  *   GET    /internal/cloud-setup          the four rows, which are checked, and the capacity readout
- *   POST   /internal/cloud-setup/:step    { value, evidence } records one row as checked, by the owner Network names
+ *   POST   /internal/cloud-setup/:step    { value, evidence, account_check? } records one row as checked, by the owner
+ *                                         Network names; funding, region and tier name the account check (its checked.id)
  *   DELETE /internal/cloud-setup/:step    takes the check back
  *
  * The rows live in their own config namespace, services.cloud_setup (openvibe-shared/config), so every check is a
@@ -15,12 +16,16 @@
  * The rules (setup-sweep-2026-12-08: tenant, funding and region/tier are distinct prerequisites):
  *   - a row is checked only with proof: a https link to what shows it, or a short note. A value without proof is
  *     refused, so a sign-up that never confirmed cannot be recorded as an account;
- *   - funding, region and tier are checked for one account check: each keeps the checked_at of the account check it
- *     was made against, and a new (or withdrawn) account check makes them stale, never quietly carried over;
+ *   - funding, region and tier are checked for one account check: every account check gets an id of its own
+ *     (`checked.id`), a POST of funding, region or tier names it (`account_check`) and is refused when the account
+ *     was checked again (or taken back) since, and a new or withdrawn account check makes them stale, never quietly
+ *     carried over. The id, not the time, binds them: two account checks in one millisecond (or with the clock set
+ *     back) are still two checks, and proof from a page that saw an older account is never filed under a newer one;
  *   - funding records how the account is funded and that it is, never an amount; recording it moves no money;
  *   - capacity is reported only when all four rows are checked; until then it says what is missing.
  * Nothing here creates an account, pays, or changes a provider: it records what the owner checked.
  */
+const crypto = require('crypto');
 const express = require('express');
 const shared = require('openvibe-shared/config');
 const { http } = require('openvibe-contracts');
@@ -59,7 +64,9 @@ const record = (s) => ({
         evidence: { type: 'string', minLength: 1, maxLength: EVIDENCE_MAX },
         checked_at: { type: 'string', maxLength: 40 },
         checked_by: { type: 'string', maxLength: 80 },
-        ...(s.step === 'account' ? {} : { account_at: { type: 'string', maxLength: 40 } }),
+        ...(s.step === 'account'
+            ? { check: { type: 'string', maxLength: 64 } }
+            : { account_at: { type: 'string', maxLength: 40 }, account_check: { type: 'string', maxLength: 64 } }),
     },
 });
 const SCHEMA = Object.freeze({
@@ -91,13 +98,13 @@ function readout(values) {
         let state = r ? 'checked' : 'needed';
         if (s.step !== 'account') {
             if (!account) state = r ? 'stale' : 'waits';
-            else if (r && r.account_at !== account.checked_at) state = 'stale';
+            else if (r && !(account.check && r.account_check === account.check)) state = 'stale';
         }
         return {
             step: s.step, title: s.title, asks: s.asks, proof_shows: s.proof, state,
             value: r ? r.value : null,
             value_label: r && s.step === 'funding' ? FUNDING[r.value] || null : null,
-            checked: r ? { at: r.checked_at, by: r.checked_by, evidence: evidenceOf(r.evidence) } : null,
+            checked: r ? { id: r.check || null, at: r.checked_at, by: r.checked_by, evidence: evidenceOf(r.evidence) } : null,
         };
     });
     const missing = rows.filter((r) => r.state !== 'checked').map((r) => r.step);
@@ -151,8 +158,12 @@ async function create({ db, keys, config, env = process.env, log = console, now 
         }
         const account = store.get('account');
         if (step !== 'account' && !account) return problem(req, res, 409, 'cloud_setup.account_first', 'check the cloud account first: funding, region and tier belong to one account');
+        if (step !== 'account' && (!account.check || body.account_check !== account.check)) {
+            return problem(req, res, 409, 'cloud_setup.account_changed', 'name the account check this was checked against (account_check, the account row\'s checked.id); the account was checked again or taken back since, so check this row for the account as it is now');
+        }
         const rec = { value: body.value, evidence: String(body.evidence).trim(), checked_at: new Date(now()).toISOString(), checked_by: who.id };
-        if (step !== 'account') rec.account_at = account.checked_at;
+        if (step === 'account') rec.check = crypto.randomUUID();
+        else { rec.account_at = account.checked_at; rec.account_check = account.check; }
         return write(req, res, step, rec, `cloud setup: ${step} checked`);
     });
     router.delete('/:step', async (req, res) => {

@@ -6,8 +6,9 @@ Notable changes to OpenVibe.Services. The service is unreleased; everything belo
 
 - **Cloud account setup rows** (plan new 332): `/internal/cloud-setup` (loopback, `services.config.manage`) records a cloud
   account's account, funding, region and tier as four rows, each checked only with its own proof (a https link or a note)
-  and the owner who checked it, in the `services.cloud_setup` namespace. Funding, region and tier wait for the account and go
-  stale when it is checked again; funding holds no amount. Capacity is reported only once all four are checked. It records,
+  and the owner who checked it, in the `services.cloud_setup` namespace. Funding, region and tier wait for the account, name the
+  account check they were made against (`account_check`, its own id, never its time; another one is refused) and go stale
+  when it is checked again; funding holds no amount. Capacity is reported only once all four are checked. It records,
   it never creates, pays or changes anything at a provider. `server/cloud-setup.js`, `test/cloud-setup.test.js`.
 - **Money words (D12): Balance, Vibes and Vibes Pay.** The project page from D9 is now the
   project's **Balance** at `/projects/:project/balance` (the old `/credits` address 301s to it), with **Add money**,
