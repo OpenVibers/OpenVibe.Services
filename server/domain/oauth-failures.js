@@ -3,8 +3,10 @@
 /**
  * How an app's sign-in fails, for "Fix a failed sign-in" on /oauth/test-callback. Each `error` and
  * `description` is the exact text Network answers an app client id (app_<ULID>) with:
- * OpenVibe.Network server/auth/oauth-routes.js (GET /oauth/authorize) and server/developer/tokens.js
- * (checkAuthorizeRequest, handleTokenRequest). If Network changes a message, change it here.
+ * OpenVibe.Network server/auth/oauth-routes.js (GET /oauth/authorize, POST /oauth/confirm) and
+ * server/developer/tokens.js (checkAuthorizeRequest, mayAuthorize, handleTokenRequest). Network puts only
+ * interaction_required and invalid_scope on an app's callback; it never sends access_denied to an app.
+ * If Network changes a message, change it here.
  * `step` is the step of the /oauth guide that fixes it (its <li id="step-N">).
  */
 const STEPS = {
@@ -29,9 +31,9 @@ const FAILURES = [
     { where: 'authorize', error: 'invalid_request', description: 'apps must send a PKCE code_challenge with code_challenge_method=S256', step: 2,
         means: 'The code_challenge is missing or malformed, or code_challenge_method is not S256.',
         fix: 'Make a new PKCE pair and send code_challenge with code_challenge_method=S256.' },
-    { where: 'callback', error: 'access_denied', step: 3,
-        means: 'The person chose not to continue, or a sandbox app was opened by someone who is not a member of its project.',
-        fix: 'Let the person try again. For a sandbox app, sign in with an account in the project.' },
+    { where: 'authorize', error: 'sandbox apps can only be authorized by members of their project', step: 3,
+        means: 'The account that signed in is not a member of the sandbox app\'s project. Network\'s sign-in page says the authorization was denied and asks to sign in again; it does not send the person back.',
+        fix: 'Sign in with an account in the project, or add the person to the project first.' },
     { where: 'callback', error: 'interaction_required', step: 3,
         means: 'The request had prompt=none. Network refuses it for apps: a person always chooses to continue.',
         fix: 'Remove prompt from the authorize URL.' },
@@ -54,11 +56,14 @@ const FAILURES = [
         means: 'More than 5 minutes passed between the redirect and the exchange.',
         fix: 'Start again and exchange the code as soon as it arrives.' },
     { where: 'token', error: 'invalid_grant', description: 'Invalid authorization code', step: 5,
-        means: 'The code is wrong (cut or changed when copied) or belongs to another app.',
-        fix: 'Send the code exactly as it arrived, with the client_id of the app that asked for it.' },
+        means: 'The code is wrong (cut or changed when copied), belongs to another app, or expired more than an hour ago (Network then deletes it).',
+        fix: 'Send the code exactly as it arrived, with the client_id of the app that asked for it, within 5 minutes.' },
     { where: 'token', error: 'invalid_client', description: 'Invalid client credentials', step: 5,
-        means: 'The client_secret is wrong, or a public app sent one (public apps have none).',
-        fix: 'Send the current secret from a confidential app\'s server, or no secret for a public app.' },
+        means: 'A confidential app sent a wrong or missing client_secret.',
+        fix: 'Send the app\'s current secret, from its server.' },
+    { where: 'token', error: 'invalid_client', description: 'public apps have no client secret', step: 5,
+        means: 'A public app sent a client_secret. Public apps have none.',
+        fix: 'Leave client_secret out of the exchange.' },
 ];
 
 /** The failures Network can put on the callback URL as ?error=<code>. */
