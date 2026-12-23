@@ -18,17 +18,27 @@ const { check, done } = require('./helpers/app');
 
 const quiet = { warn() {}, log() {}, error() {} };
 // Static hosting's index is Space's since contracts 0.150.0 (the engine moved from Host, plan T20); Zone's zones since 0.173.0.
-// AI's batches (plan item 212) join when a Contracts release turns ai.resource.read active: planned at 0.487.0, so the pin
-// bump that activates it passes here unchanged (test/ai-authority.test.js shows what it adds).
-const AI_ACTIVE = contracts.capabilities.get('ai.resource.read').status === 'active';
-const AUTHORITIES = [...(AI_ACTIVE ? ['ai'] : []), 'actor', 'bot', 'chat', 'community', 'events', 'media', 'network', 'openre', 'space', 'watch', 'zone'];
+// AI's batches (plan item 212) join when a Contracts release turns ai.resource.read active: still planned at the pinned
+// contracts, so the pin bump that activates it passes here unchanged (test/ai-authority.test.js shows what it adds).
+// The registry keeps the manifests' order (actor, ai, bot, ...) and the capability ids are sorted: AI comes after actor in both.
+const CAP = 'ai.resource.read';
+const AI_ACTIVE = contracts.capabilities.get(CAP).status === 'active';
+const authoritiesWith = (ai) => ['actor', ...(ai ? ['ai'] : []), 'bot', 'chat', 'community', 'events', 'media', 'network', 'openre', 'space', 'watch', 'zone'];
+const readIdsWith = (ai) => ['actor.resource.read', ...(ai ? [CAP] : []), 'bot.resource.read', 'chat.resource.read', 'community.resource.read',
+    'events.resource.read', 'media.resource.read', 'network.resource.read', 'openre.resource.read', 'services.resource.read', 'space.resource.read',
+    'watch.resource.read', 'zone.resource.read'];
+const AUTHORITIES = authoritiesWith(AI_ACTIVE);
+const activeReadIds = (caps) => caps.filter((c) => /^([a-z][a-z0-9-]{0,31})\.resource\.read$/.test(c.id) && c.status === 'active').map((c) => c.id).sort();
+// The pinned contracts as the release that turns ai.resource.read active will ship them: nothing else differs.
+const flip = (c) => (c && c.id === CAP ? { ...c, status: 'active' } : c);
+const activated = {
+    services: contracts.services,
+    capabilities: { manifests: contracts.capabilities.manifests.map(flip), get: (id) => flip(contracts.capabilities.get(id)) },
+};
 
 async function main() {
     await check('the pin lists twelve active <id>.resource.read capabilities (thirteen with AI), all but Services authorities', () => {
-        const ids = contracts.capabilities.manifests.filter((c) => /^([a-z][a-z0-9-]{0,31})\.resource\.read$/.test(c.id) && c.status === 'active').map((c) => c.id).sort();
-        assert.deepStrictEqual(ids, [...(AI_ACTIVE ? ['ai.resource.read'] : []), 'actor.resource.read', 'bot.resource.read', 'chat.resource.read', 'community.resource.read', 'events.resource.read',
-            'media.resource.read', 'network.resource.read', 'openre.resource.read', 'services.resource.read', 'space.resource.read', 'watch.resource.read',
-            'zone.resource.read']);
+        assert.deepStrictEqual(activeReadIds(contracts.capabilities.manifests), readIdsWith(AI_ACTIVE));
         assert.strictEqual(contracts.capabilities.get('host.resource.read').status, 'retired', 'Host serves no hosting index since 0.150.0');
         assert.strictEqual(contracts.capabilities.get('codes.resource.read').status, 'retired', 'Codes owns no resources since 0.113.0');
         // services.resource.read is Services' own id; Services is never its own authority (the next check).
@@ -64,6 +74,14 @@ async function main() {
         }
         assert.strictEqual(registry.get('nope'), null);
         assert.strictEqual(registry.size(), AUTHORITIES.length);
+    });
+
+    await check('the pin bump that turns ai.resource.read active matches these expectations unchanged: AI after actor', () => {
+        assert.deepStrictEqual(activeReadIds(activated.capabilities.manifests), readIdsWith(true), 'sorted, ai.resource.read follows actor.resource.read');
+        const registry = createAuthorities(loadConfig({}), { log: quiet, contracts: activated });
+        assert.deepStrictEqual(registry.ids(), authoritiesWith(true), 'the registry keeps the manifests\' order: actor, ai, bot, ...');
+        assert.strictEqual(registry.get('ai').internalOrigin, 'http://127.0.0.1:4700');
+        assert.deepStrictEqual(createAuthorities(loadConfig({ SERVICES_MEDIA_URL: 'http://127.0.0.1:4999' }), { log: quiet, contracts: activated }).ids(), authoritiesWith(true));
     });
 
     await check('Services, placeholders and services without the capability are not authorities', () => {
