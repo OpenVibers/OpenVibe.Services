@@ -129,10 +129,15 @@ const { boot, check, done } = require('./helpers/boot');
             assert.ok(Math.abs(weighted.summary.mean_latency_ms - 19.8) < 0.05, `weighted summary mean is 19.8 ms, got ${weighted.summary.mean_latency_ms}`);
 
             const page = await t.get('/staff/telemetry', { as: staff });
-            assert.match(page.text, /<table class="svc-totals">/, 'totals table carries the label class');
             assert.match(page.text, /19\.8 ms/);
+            // On a phone the card layout shows data-label above every cell but the first; the totals row leads with
+            // its window, so Requests is a labelled, non-first cell.
+            const totals = page.text.slice(page.text.indexOf('<h2>Totals</h2>'), page.text.indexOf('<h2>Routes</h2>'));
+            assert.match(totals, /<tr><td data-label="Window">Last 24 h<\/td><td data-label="Requests">101<\/td>/, 'Requests is labelled and not the first cell');
             const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'services.css'), 'utf8');
-            assert.match(css, /\.table-wrap > table\.svc-totals:has\(thead th:nth-child\(3\)\):has\(td\[data-label\]\) td\[data-label\]:first-child::before \{ content: attr\(data-label\);/, 'mobile totals show the Requests label');
+            assert.match(css, /\.table-wrap > table:has\(thead th:nth-child\(3\)\):has\(td\[data-label\]\) td\[data-label\]:not\(:first-child\)::before \{ content: attr\(data-label\);/, 'the phone layout labels non-first cells');
+            const week = await t.get('/staff/telemetry?days=7', { as: staff });
+            assert.match(week.text, /<td data-label="Window">Last 7 days<\/td>/);
         });
     } finally {
         await t.close();
