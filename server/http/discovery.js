@@ -325,13 +325,21 @@ function createDiscoveryRoutes(ctx) {
     // /llms-full.txt: the same public pages the sitemap lists, one title and one line of text each,
     // so a language model sees what this origin serves without fetching every page. Never a private
     // page (the portal, sign-in, staff and the API are absent) and maxBytes caps the file.
+    // It is made of the docs generated at boot and the pinned contracts only, and making it takes seconds of
+    // CPU (seo.llmsFull measures the whole file again for every page), so it is made once per process, on the
+    // first request: made on every request, each one held the event loop, and every other request, for seconds.
+    let llmsFullText = null;
     r.get('/llms-full.txt', (_req, res) => {
+        if (llmsFullText === null) llmsFullText = llmsFull();
+        res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 3600 })).send(llmsFullText);
+    });
+    function llmsFull() {
         const pages = publicPages({ docs });
         const apiIndex = contracts.openapi.index();
         const isDocs = (p) => p === '/docs' || p.startsWith('/docs/');
         const tools = ['/oauth', '/tools/webhooks', '/manifests/validate'];
         const group = (pick) => pages.filter((p) => pick(p.path)).map((p) => ({ url: p.path, ...describePage(p.path, { docs, apiIndex }) }));
-        res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 3600 })).send(seo.llmsFull({
+        return seo.llmsFull({
             site: SITE_NAME,
             summary: 'Every fixed public page of OpenVibe.Services, one line each: the home and update log, the reference generated from the pinned contracts and SDK, the developer tools, and the policy pages.',
             base: site,
@@ -344,8 +352,8 @@ function createDiscoveryRoutes(ctx) {
                 { title: 'Playgrounds', pages: group((p) => tools.includes(p)) },
                 { title: 'Site', pages: group((p) => p !== '/' && !isDocs(p) && !tools.includes(p)) },
             ],
-        }));
-    });
+        });
+    }
 
     r.get('/sitemap.xml', async (_req, res) => {
         const entries = await sitemapEntries();
