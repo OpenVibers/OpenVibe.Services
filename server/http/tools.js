@@ -95,7 +95,7 @@ ${got.code ? html`<h2>Exchange it (on your server)</h2>
 
     // ── Webhook tester and signed-event inspector ───────────
     const webhookPage = (req, res, { status = 200, verify = null, sample = null, values = {} } = {}) => send(res, status, {
-        viewer: req.viewer, config, path: '/tools/webhooks', title: 'Webhook tester', index: true, scripts: ['js/webhook.js'],
+        viewer: req.viewer, config, path: '/tools/webhooks', title: 'Webhook tester', index: true, scripts: ['js/webhook.js'], css: ['css/jump.css'],
         crumbs: [{ label: 'Webhooks' }],
         body: html`<h1>Webhook tester and signed-event inspector</h1>
 ${raw(jumpLinks([{ href: '#verify-delivery', label: 'Verify a delivery' }, { href: '#sample-delivery', label: 'Generate a sample delivery' }]))}

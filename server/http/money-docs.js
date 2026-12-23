@@ -164,7 +164,7 @@ function createMoneyDocsRoutes(appCtx) {
         send(res, 200, {
             viewer: req.viewer, config, path: req.originalUrl, index: true,
             title: 'Vibes and Vibes Pay', description: 'What Vibes are and how to sell something with Vibes Pay: the SDK, plain HTTP, webhooks, sandbox, refunds, payouts and limits.',
-            crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Vibes' }], css: ['css/models.css'], scripts: ['js/models.js'], body,
+            crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Vibes' }], css: ['css/models.css', 'css/jump.css'], scripts: ['js/models.js'], body,
         });
     });
 
@@ -261,7 +261,7 @@ function createMoneyDocsRoutes(appCtx) {
         send(res, 200, {
             viewer: req.viewer, config, path: req.originalUrl, index: true,
             title: 'Balance', description: 'How a project\'s Balance pays for metered usage, adding money and moving money to a project.',
-            crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Balance' }], css: ['css/models.css'], scripts: ['js/models.js'], body,
+            crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'Balance' }], css: ['css/models.css', 'css/jump.css'], scripts: ['js/models.js'], body,
         });
     });
 

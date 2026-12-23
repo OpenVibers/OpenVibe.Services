@@ -108,7 +108,7 @@ function createAiDocsRoutes(appCtx) {
   </ul>
 </section>
 </div>`;
-        send(res, 200, { viewer: req.viewer, config, path: req.originalUrl, index: false, title: 'OpenVibe AI API', description: 'The OpenVibe AI API: exact models, dynamic names, prices to the nano-dollar.', crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'AI' }], scripts: ['js/models.js'], css: ['css/models.css'], body });
+        send(res, 200, { viewer: req.viewer, config, path: req.originalUrl, index: false, title: 'OpenVibe AI API', description: 'The OpenVibe AI API: exact models, dynamic names, prices to the nano-dollar.', crumbs: [{ label: 'Docs', href: '/docs' }, { label: 'AI' }], scripts: ['js/models.js'], css: ['css/models.css', 'css/jump.css'], body });
     });
 
     return r;

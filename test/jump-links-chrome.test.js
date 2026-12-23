@@ -32,7 +32,7 @@ const STATE = `(() => {
   const s = d.querySelector('summary').getBoundingClientRect();
   const links = [...d.querySelectorAll('nav a')].map((a) => { const r = a.getBoundingClientRect(); return { href: a.getAttribute('href'), w: r.width, h: r.height, top: Math.round(r.top + scrollY), shown: a.checkVisibility() && r.width > 0 && r.height > 0, contrast: ratio(getComputedStyle(a).color, bgOf(a)) }; });
   return { blocks: blocks.length, old: document.querySelectorAll('main .mx-jump, main p.jump').length, open: d.open, row: { w: s.width, h: s.height, text: d.querySelector('summary').textContent },
-    links, pageLum: lum(bgOf(document.body)), sideways: document.scrollingElement.scrollWidth - innerWidth };
+    links, sheet: !!document.querySelector('link[rel=stylesheet][href^="/css/jump.css"]'), pageLum: lum(bgOf(document.body)), sideways: document.scrollingElement.scrollWidth - innerWidth };
 })()`;
 
 (async () => {
@@ -66,6 +66,7 @@ const STATE = `(() => {
                     let s = await until(STATE, `${where}: the page drew`);
                     assert.strictEqual(s.blocks, 1, `${where}: one jump block`);
                     assert.strictEqual(s.old, 0, `${where}: no older jump line beside it`);
+                    assert.ok(s.sheet, `${where}: the page loads css/jump.css`);
                     assert.deepStrictEqual(s.links.map((l) => l.href), page.links, `${where}: the links, in order`);
                     assert.ok(theme.mode === 'light' ? s.pageLum > .5 : s.pageLum < .5, `${where}: the ${theme.mode} theme is painted (${s.pageLum.toFixed(2)})`);
                     assert.ok(s.sideways <= 0, `${where}: no sideways scroll (${s.sideways} px)`);
@@ -94,6 +95,10 @@ const STATE = `(() => {
             }
         }
         assert.strictEqual(checked, PAGES.length * 2 * THEMES.length);
+        // The rules ride only on the pages that draw the block, so the home page's CSS budget (perf-budget) does not carry them.
+        const home = (await t.get('/')).text;
+        assert.doesNotMatch(home, /css\/jump\.css/, 'the home page does not load css/jump.css');
+        assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'services.css'), 'utf8'), /\.jump\b/, 'services.css, which every page loads, has no jump rules');
         console.log(`jump-links-chrome: ${checked} views — ${PAGES.length} pages at 390 (touch) and 1280, Abyss and Bright: folded on a phone, one line on a computer, 44 px rows, each link lands`);
     } finally { await b.close(); await t.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 })().catch((e) => { process.stderr.write(String(e.stack || e) + '\n'); process.exit(1); });

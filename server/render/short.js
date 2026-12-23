@@ -61,7 +61,7 @@ function foldBlock({ id, head, html }) {
  * Jump links, "On this page" (plan 213; UI notes #180, #2181, #2339): one block, the same on every page that has them.
  * On a phone it is one closed row that says how many places it holds, and opens to a list of 44 px rows; where there
  * is room the row is gone and the links sit in one line under the title. No script: the markup is closed, and
- * services.css shows the links on a wide screen through ::details-content. A browser without it keeps the fold,
+ * css/jump.css shows the links on a wide screen through ::details-content. A browser without it keeps the fold,
  * which still opens.
  *
  *   jumpLinks([{ href: '#verify-delivery', label: 'Verify a delivery' }, …])
