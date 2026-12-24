@@ -5,7 +5,8 @@
  * ±300 s window exactly as openvibe-sdk's parseDelivery(..., { requireV2: true }) does, refuses a
  * delivery that carries only the retired v1 header, compares in constant time
  * (crypto.timingSafeEqual), and sample deliveries carry v2 only, which the SDK receiver accepts.
- * The no-JS path works through the server and offers no v1 field.
+ * The no-JS path works through the server and offers no v1 field. The page puts both jump links above a closed
+ * "How signing works" fold (#488) that is as wide as the forms (760 px), on the page and on both no-JS answers.
  */
 const assert = require('assert');
 const crypto = require('crypto');
@@ -200,10 +201,68 @@ const hmacV1 = (body, secret) => `sha256=${crypto.createHmac('sha256', secret).u
         assert.match(r.text, /<input name="timestamp"/);
         assert.doesNotMatch(r.text, /name="signature"/, 'no v1 field');
         assert.doesNotMatch(r.text, /placeholder="sha256=/);
-        const headerList = r.text.slice(r.text.indexOf('<ul>'), r.text.indexOf('</ul>'));
+        const prose = r.text.indexOf('<summary>How signing works</summary>');
+        const headerList = r.text.slice(r.text.indexOf('<ul>', prose), r.text.indexOf('</ul>', prose));
         assert.deepStrictEqual([...headerList.matchAll(/<code>(X-OpenVibe-[A-Za-z0-9-]+):/g)].map((m) => m[1]), ['X-OpenVibe-Timestamp', 'X-OpenVibe-Signature-V2']);
         assert.match(r.text, /retired on 2026-09-28/);
         assert.match(r.text, /300 seconds/);
+    });
+
+    // Plan 213: the setup steps come first. Both jump links sit above "How signing works", which is closed (#488), and the
+    // folded reference is as wide as the tester's forms, not the page. The verify and sample answers draw the same page.
+    await check('both jump links come before a closed "How signing works", on the page and on both answers', async () => {
+        const pages = {
+            page: await t.get('/tools/webhooks'),
+            verify: await t.get('/tools/webhooks/verify', { form: { body, signature_v2: 't=1,v2=00', secret } }),
+            sample: await t.get('/tools/webhooks/sample', { form: { event_type: 'network.app.created', secret } }),
+        };
+        for (const [name, r] of Object.entries(pages)) {
+            assert.ok(r.status === 200 || r.status === 422, `${name}: ${r.status}`);
+            const folds = [...r.text.matchAll(/<details\b([^>]*)>\s*<summary>How signing works<\/summary>/g)];
+            assert.strictEqual(folds.length, 1, `${name}: one "How signing works" fold`);
+            const [tag, attrs] = folds[0];
+            assert.match(attrs, /\bclass="webhook-prose"/, `${name}: the fold is .webhook-prose`);
+            assert.doesNotMatch(attrs, /\bopen\b/, `${name}: the fold is closed`);
+            const fold = folds[0].index;
+            assert.ok(r.text.indexOf('</details>', fold) > fold + tag.length, `${name}: the fold ends`);
+            for (const id of ['verify-delivery', 'sample-delivery']) {
+                const links = [...r.text.matchAll(new RegExp(`<a href="#${id}">`, 'g'))].map((m) => m.index);
+                assert.strictEqual(links.length, 1, `${name}: one link to #${id}`);
+                assert.ok(links[0] < fold, `${name}: the #${id} link comes before the fold`);
+                const target = r.text.indexOf(`id="${id}"`);
+                assert.ok(target > r.text.indexOf('</details>', fold), `${name}: #${id} is after the fold, outside it`);
+            }
+        }
+    });
+
+    await check('.webhook-prose stays at the 760 px width of the tester\'s forms', async () => {
+        const r = await t.get('/tools/webhooks');
+        const sheets = [...r.text.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1].replace(/&amp;/g, '&')).filter((h) => h.startsWith('/'));
+        assert.ok(sheets.some((h) => h.startsWith('/css/services.css?')), 'the page links services.css');
+        // Every leaf rule of every stylesheet the page links, with the at-rules around it.
+        const rules = [];
+        for (const href of sheets) {
+            const css = await t.get(href);
+            assert.strictEqual(css.status, 200, href);
+            const src = css.text.replace(/\/\*[\s\S]*?\*\//g, '');
+            const stack = [];
+            let buf = '';
+            for (const ch of src) {
+                if (ch === '{') { stack.push(buf.trim()); buf = ''; } else if (ch === '}') {
+                    const sel = stack.pop();
+                    if (buf.includes(':') && !buf.includes('{')) rules.push({ href, sel, at: stack.filter((s) => s.startsWith('@')), decls: buf });
+                    buf = '';
+                } else if (ch === ';' && !stack.length) buf = ''; else buf += ch;
+            }
+        }
+        const maxWidth = (rule) => { const m = rule.decls.match(/(?:^|;)\s*max-width\s*:\s*([^;!]+)/); return m ? m[1].trim() : null; };
+        const forms = rules.filter((x) => x.sel.split(',').some((s) => s.trim() === 'form.stack') && maxWidth(x));
+        assert.deepStrictEqual(forms.map((x) => [x.at, maxWidth(x)]), [[[], '760px']], 'form.stack is 760 px, at every width');
+        const prose = rules.filter((x) => /\.webhook-prose\b/.test(x.sel));
+        assert.ok(prose.length >= 1, 'a .webhook-prose rule exists');
+        const widths = prose.filter((x) => /(?:^|;)\s*(?:max-)?width\s*:/.test(x.decls));
+        assert.deepStrictEqual(widths.map((x) => [x.sel, x.at, maxWidth(x)]), [['.webhook-prose', [], '760px']], 'one width rule, the form width, at every screen size');
+        assert.ok(!/(?:^|;)\s*width\s*:/.test(widths[0].decls), 'no fixed width that would scroll sideways on a phone');
     });
 
     await check('the page offers only event types some service manifest produces', async () => {
