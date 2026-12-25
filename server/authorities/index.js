@@ -13,16 +13,13 @@
  * The loopback origin comes from the manifest (`internalOrigin`, e.g. http://127.0.0.1:4100 for Media);
  * SERVICES_<ID>_URL overrides it for the operator (config.authorityOrigins). The audience Services
  * mints a token for is openvibe.<id> — the Network client-credentials audience of that service.
- *
- * `contracts` defaults to the pinned package; a test passes another view of it (the same manifests with one
- * capability turned active) to show what the next pin bump does without a code change here.
  */
-const pinned = require('openvibe-contracts');
+const contracts = require('openvibe-contracts');
 
 const RESOURCE_READ = /^([a-z][a-z0-9-]{0,31})\.resource\.read$/;
 const trim = (u) => String(u || '').replace(/\/+$/, '');
 
-function createAuthorities(config, { log = console, contracts = pinned } = {}) {
+function createAuthorities(config, { log = console } = {}) {
     const byId = new Map();
     for (const m of contracts.services.manifests) {
         if (!m || typeof m.id !== 'string') continue;

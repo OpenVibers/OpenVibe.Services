@@ -1,11 +1,10 @@
 'use strict';
 /**
- * Plan item 212: Services finds AI's batches once a Contracts release turns ai.resource.read active, with no code
- * change here. At the pin AI's manifest lists the capability, still planned, so AI is not an authority. The same
- * pinned manifests with only that capability active make AI an authority at its manifest origin (read only, no
- * control), and its batches (kind ai.batch, a bat_ id, no OVRN) show on "Your resources" and on their project's page:
- * a person sees only their own, a project only its own, nobody gets a button AI would refuse, and each state has
- * its colour.
+ * Plan item 212: Services finds AI's batches through the resource index. openvibe-contracts 0.496.0 turned
+ * ai.resource.read active (contracts #603), so the pinned manifests make AI an authority at its manifest origin
+ * (read only, no control) with no code change here, and its batches (kind ai.batch, a bat_ id, no OVRN) show on
+ * "Your resources" and on their project's page: a person sees only their own, a project only its own, nobody gets
+ * a button AI would refuse, and each state has its colour.
  *
  *   node test/ai-authority.test.js
  */
@@ -18,33 +17,18 @@ const { boot, check, done } = require('./helpers/boot');
 
 const quiet = { warn() {}, log() {}, error() {} };
 const CAP = 'ai.resource.read';
-// The pinned contracts as the release that turns ai.resource.read active will ship them: nothing else differs.
-const activated = {
-    services: contracts.services,
-    capabilities: { get: (id) => (id === CAP ? { ...contracts.capabilities.get(CAP), status: 'active' } : contracts.capabilities.get(id)) },
-};
 
 (async () => {
-    await check('at the pin AI lists ai.resource.read, still planned, so Services does not read AI yet', () => {
+    await check('the pinned contracts make AI an authority: its origin, its audience, read only', () => {
         assert.ok(contracts.services.get('ai').capabilities.includes(CAP), 'the AI manifest lists it');
-        const status = contracts.capabilities.get(CAP).status;
-        assert.ok(['planned', 'active'].includes(status), status);
+        assert.strictEqual(contracts.capabilities.get(CAP).status, 'active');
         const ai = createAuthorities(loadConfig({}), { log: quiet }).get('ai');
-        if (status === 'planned') assert.strictEqual(ai, null, 'a planned capability is not an authority');
-        else assert.ok(ai, 'the pin bump that activates it adds AI with no code change');
-    });
-
-    await check('the same pins with ai.resource.read active make AI an authority: its origin, its audience, read only', () => {
-        const before = createAuthorities(loadConfig({}), { log: quiet }).ids().filter((id) => id !== 'ai');
-        const registry = createAuthorities(loadConfig({}), { log: quiet, contracts: activated });
-        assert.deepStrictEqual(registry.ids().filter((id) => id !== 'ai'), before, 'nothing else changes');
-        const ai = registry.get('ai');
         assert.ok(ai, 'AI is an authority');
         assert.strictEqual(ai.internalOrigin, contracts.services.get('ai').internalOrigin);
         assert.strictEqual(ai.audience, 'openvibe.ai');
         assert.strictEqual(ai.capability, CAP);
         assert.strictEqual(ai.control, null, 'AI takes no control requests: the console offers no button on a batch');
-        const moved = createAuthorities(loadConfig({ SERVICES_AI_URL: 'http://127.0.0.1:4799' }), { log: quiet, contracts: activated });
+        const moved = createAuthorities(loadConfig({ SERVICES_AI_URL: 'http://127.0.0.1:4799' }), { log: quiet });
         assert.strictEqual(moved.get('ai').internalOrigin, 'http://127.0.0.1:4799', 'SERVICES_AI_URL moves it like any other');
     });
 
@@ -52,7 +36,7 @@ const activated = {
     const at = '2026-12-22T12:00:00Z';
     const batch = (id, extra) => ({ id: `bat_${id}`, kind: 'ai.batch', service: 'ai', created_at: at, ...extra });
     const ai = await startAuthority({ id: 'ai' });
-    const registry = createAuthorities(loadConfig({ SERVICES_AI_URL: ai.url }), { log: quiet, contracts: activated });
+    const registry = createAuthorities(loadConfig({ SERVICES_AI_URL: ai.url }), { log: quiet });
     // Only AI is served here: the other authorities' loopback origins are not this test's.
     const t = await boot({ authorities: registryOf([registry.get('ai')]) });
     const owner = t.network.addUser('ona');
