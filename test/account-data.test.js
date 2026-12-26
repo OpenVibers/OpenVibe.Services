@@ -39,8 +39,13 @@ async function startNetworkStub() {
         try {
             const missing = await uncovered(d.db, {
                 // manifests and releases: created_by is exported and made authorless by Services' own extraExport/extraErase.
-                tables: [...TABLES, 'manifests', 'releases'],
-                exempt: {account_data_events: 'the ledger of requests itself: which export and deletion Services applied', config_snapshots: 'D11 configuration revisions: created_by names the owner who changed a setting, not a person\'s account data' },
+                tables: [...TABLES, { table: 'manifests', handles: ['created_by'] }, { table: 'releases', handles: ['created_by'] }],
+                exempt: {
+                    account_data_events: 'the ledger of requests itself: which export and deletion Services applied',
+                    config_snapshots: 'D11 configuration revisions: created_by names the owner who changed a setting, not a person\'s account data',
+                    'manifests.subject_id': 'the manifest\'s own app or mod id (app_… or mod_…), never a person',
+                    'releases.subject_id': 'the released app or mod id (app_… or mod_…), never a person',
+                },
             });
             assert.deepStrictEqual(missing, [], `a table with a person column is neither covered nor exempted: ${missing.join(', ')}`);
         } finally { await d.close(); }
