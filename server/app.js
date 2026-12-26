@@ -58,6 +58,7 @@ const openapi = require('./http/openapi');
 const { createServicesReadiness, registerServicesGauges } = require('./observability');
 const { createActorLimits } = require('./http/actor-limits');
 const createAiConfig = require('./ai-config').create;
+const createCloudSetup = require('./cloud-setup').create;
 const { createIndexNow } = require('openvibe-shared/indexnow');
 const { assetVersion, send } = require('./render/layout');
 const { html } = require('./render/html');
@@ -118,7 +119,9 @@ async function createApp(opts = {}) {
     Object.defineProperty(config, 'modelExplorer', { enumerable: true, configurable: true, get: () => aiConfig.get('model_explorer') });
     Object.defineProperty(config, 'modelCatalogSource', { enumerable: true, configurable: true, get: () => aiConfig.get('model_catalog_source') });
     if (config.playground) Object.defineProperty(config.playground, 'ai', { enumerable: true, configurable: true, get: () => aiConfig.get('ai_playground') });
-    const ctx = { config, store, docs, keys, sso, network, outbox, trust, releases, playground, archiver, limits, indexnow, authorities, tokens, index, apiAuth, control, log, aiConfig };
+    // Cloud account setup (plan new 332): account, funding, region and tier, each checked with proof before capacity.
+    const cloudSetup = await createCloudSetup({ db: store.db, keys, config, env: opts.env || process.env, log });
+    const ctx = { config, store, docs, keys, sso, network, outbox, trust, releases, playground, archiver, limits, indexnow, authorities, tokens, index, apiAuth, control, log, aiConfig, cloudSetup };
 
     const app = express();
     app.disable('x-powered-by');
@@ -168,6 +171,7 @@ async function createApp(opts = {}) {
 
     // ── D11 owner settings: /internal/config (loopback only; services.config.manage, Network's token) ──
     aiConfig.mount(app);
+    cloudSetup.mount(app);
 
     // ── OpenVibe.Events → Services (loopback only: nginx answers 404 for /internal/) ──
     // network.account.export_requested and network.account.deleted (ADR-033), answered by openvibe-sdk/account-data's
