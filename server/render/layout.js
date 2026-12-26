@@ -53,7 +53,8 @@ function setRelease(id) { if (id) RELEASE = String(id); }
 /**
  * o: title, description, body (html), viewer, config, path, index (default false), scripts [rel],
  *    crumbs [{ label, href }], jsonLd [nodes] (serialised by openvibe-shared/seo), styles [openvibe-shared stylesheet names],
- *    css [this site's own stylesheets for one page, e.g. 'css/models.css']
+ *    css [this site's own stylesheets for one page, e.g. 'css/models.css'],
+ *    viewOpen ('services:kind:id': the one public item this page shows, as data-ov-view-open on <main>; render/views.js)
  */
 function renderPage(o) {
     const viewer = o.viewer || { kind: 'anonymous' };
@@ -118,7 +119,7 @@ ${o.head || ''}`,
         body: `<a class="skip" href="#main">Skip to content</a>
 <div id="navbar-mount"></div>
 <noscript><div class="account-bar" role="navigation" aria-label="Account">${render(account)}</div></noscript>
-<main id="main" class="page">
+<main id="main" class="page"${o.viewOpen ? ` data-ov-view-open="${esc(o.viewOpen)}"` : ''}>
 ${render(crumbs)}
 ${render(o.body)}
 ${o.path === '/' && o.shipped !== false ? frame.shipped({ service: 'services', title: `Recently shipped on ${SITE_NAME}` }) : ''}
