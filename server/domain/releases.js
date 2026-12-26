@@ -26,6 +26,10 @@ const fail = (status, code, detail, extra) => { throw new ReleaseError(status, c
 /** Role needed to manage releases of an app in this environment (Network's rule for apps). */
 const manageRole = (environment) => (environment === 'production' ? 'admin' : 'developer');
 
+/** The statuses anyone may see listed: the sitemap, the feeds, the home and app lists, and the view counts. */
+const PUBLIC_STATUSES = Object.freeze(['published', 'deprecated']);
+const isPublic = (status) => PUBLIC_STATUSES.includes(status);
+
 function createReleases({ store, outbox, trust, config, indexnow }) {
     const { db } = store;
     const site = String((config && config.baseUrl) || '').replace(/\/+$/, '');
@@ -255,4 +259,4 @@ function createReleases({ store, outbox, trust, config, indexnow }) {
     return { get, manifestOf, listForApp, listForProject, recentPublic, publicIndex, publicFeed, log, createDraft, publish, deprecate, revoke, retireProject, manageRole };
 }
 
-module.exports = { createReleases, ReleaseError, manageRole, RANK };
+module.exports = { createReleases, ReleaseError, manageRole, RANK, PUBLIC_STATUSES, isPublic };
