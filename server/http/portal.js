@@ -80,6 +80,8 @@ const STATE_KIND = {
     ready: 'ok', active: 'ok', published: 'ok', live: 'ok', enabled: 'ok', online: 'ok', open: 'ok',
     draft: 'warn', queued: 'warn', pending: 'warn', paused: 'warn', processing: 'warn', deprecated: 'warn', offline: 'warn',
     provisioning: 'warn', deleting: 'warn',
+    // An AI batch's states (ai.batch, plan item 212): running while it works, then succeeded, failed or expired.
+    running: 'warn', succeeded: 'ok', expired: 'bad',
     failed: 'bad', revoked: 'bad', deleted: 'bad', disabled: 'bad', archived: 'bad', suspended: 'bad',
 };
 const stateBadge = (s) => badge(s, STATE_KIND[s] || '');
