@@ -18,6 +18,7 @@ const webhooks = require('../domain/webhooks');
 const manifests = require('../domain/manifests');
 const { pkcePair } = require('../auth/sso');
 const { jumpLinks } = require('../render/short');
+const oauthFailures = require('../domain/oauth-failures');
 
 function createToolRoutes(ctx) {
     const { config, docs, actorLimits } = ctx;
@@ -49,11 +50,11 @@ function createToolRoutes(ctx) {
             body: html`<h1>Sign people in to your app (authorization code + PKCE)</h1>
 <dl class="facts"><dt>Test callback</dt><dd><span id="test-callback">${code(testCallback)}</span> <button type="button" class="copy" data-copy="#test-callback" hidden>Copy</button> <span class="muted small">Register it on your app to try the flow before your own callback exists.</span></dd><dt>Authorize</dt><dd><code>${config.network.url}/oauth/authorize</code></dd><dt>Token</dt><dd><code>POST ${config.network.url}/oauth/token</code></dd><dt>Parameters</dt><dd><code>response_type</code>, <code>client_id</code>, <code>redirect_uri</code>, <code>state</code>, <code>code_challenge</code>, <code>code_challenge_method=S256</code>, <code>scope</code>, <code>code</code>, <code>code_verifier</code>, <code>audience</code>, <code>client_secret</code></dd></dl>
 <ol class="steps">
-<li><strong>Register a redirect URI</strong> on your app (project, then app, then redirect URIs). It must match exactly. https is required; <code>http://localhost</code>, <code>127.0.0.1</code> and <code>[::1]</code> are allowed for sandbox apps only. To try the flow first, register the <strong>test callback</strong> from the list above: it shows what Network sent and never uses it.</li>
-<li><strong>Make a PKCE pair.</strong> A random <code>code_verifier</code> (43–128 characters) and <code>code_challenge = BASE64URL(SHA-256(code_verifier))</code>. Network requires <code>code_challenge_method=S256</code> for every app, public or confidential. The SDK does it: <code>createPkcePair()</code>, <code>startAuthorization()</code> in <a href="/docs/sdk/auth-browser"><code>openvibe-sdk/auth</code></a>.</li>
-<li><strong>Send the browser to</strong> <code>${config.network.url}/oauth/authorize</code> with <code>response_type=code</code>, <code>client_id</code> (your app id), <code>redirect_uri</code>, <code>state</code>, the challenge, and optionally <code>scope</code> (capability ids, which limit what the code can yield). <code>prompt=none</code> is refused for apps: a person always chooses to continue. A sandbox app can be authorized only by members of its project.</li>
-<li><strong>Network redirects back</strong> with <code>code</code> and your <code>state</code> (or <code>error</code>). Check the state. Authorization codes are single-use and expire after 5 minutes; a failed PKCE check burns the code.</li>
-<li><strong>Exchange on your server</strong>: <code>POST ${config.network.url}/oauth/token</code> with <code>grant_type=authorization_code</code>, <code>client_id</code>, <code>code</code>, <code>redirect_uri</code>, <code>code_verifier</code>, <code>audience</code> (the service you will call, e.g. <code>openvibe.media</code>) and, for a confidential app, <code>client_secret</code>. The token lasts 5 minutes and carries <code>on_behalf_of</code> (the person) and <code>cap</code> (your approved grants for that audience). Apps get no refresh token.</li>
+<li id="step-1"><strong>Register a redirect URI</strong> on your app (project, then app, then redirect URIs). It must match exactly. https is required; <code>http://localhost</code>, <code>127.0.0.1</code> and <code>[::1]</code> are allowed for sandbox apps only. To try the flow first, register the <strong>test callback</strong> from the list above: it shows what Network sent and never uses it.</li>
+<li id="step-2"><strong>Make a PKCE pair.</strong> A random <code>code_verifier</code> (43–128 characters) and <code>code_challenge = BASE64URL(SHA-256(code_verifier))</code>. Network requires <code>code_challenge_method=S256</code> for every app, public or confidential. The SDK does it: <code>createPkcePair()</code>, <code>startAuthorization()</code> in <a href="/docs/sdk/auth-browser"><code>openvibe-sdk/auth</code></a>.</li>
+<li id="step-3"><strong>Send the browser to</strong> <code>${config.network.url}/oauth/authorize</code> with <code>response_type=code</code>, <code>client_id</code> (your app id), <code>redirect_uri</code>, <code>state</code>, the challenge, and optionally <code>scope</code> (capability ids, which limit what the code can yield). <code>prompt=none</code> is refused for apps: a person always chooses to continue. A sandbox app can be authorized only by members of its project.</li>
+<li id="step-4"><strong>Network redirects back</strong> with <code>code</code> and your <code>state</code> (or <code>error</code>). Check the state. Authorization codes are single-use and expire after 5 minutes; a failed PKCE check burns the code.</li>
+<li id="step-5"><strong>Exchange on your server</strong>: <code>POST ${config.network.url}/oauth/token</code> with <code>grant_type=authorization_code</code>, <code>client_id</code>, <code>code</code>, <code>redirect_uri</code>, <code>code_verifier</code>, <code>audience</code> (the service you will call, e.g. <code>openvibe.media</code>) and, for a confidential app, <code>client_secret</code>. The token lasts 5 minutes and carries <code>on_behalf_of</code> (the person) and <code>cap</code> (your approved grants for that audience). Apps get no refresh token.</li>
 </ol>
 <h2>Build a test authorization URL</h2>
 <form method="get" action="/oauth" class="stack">
@@ -79,7 +80,7 @@ ${built ? html`<div class="result"><p>Open this URL to start the flow (it goes t
             body: html`<h1>What Network sent back</h1>
 <p>Services shows this and does nothing else with it: it <strong>never exchanges the code</strong> and keeps no copy. Exchange it on your own server within 5 minutes, once.</p>
 ${table(['Parameter', 'Value'], Object.entries(got).filter(([, v]) => v !== null).map(([k, v]) => [code(k), code(v)]), { empty: 'No code, state or error in this request. Network redirects here with ?code=…&state=… after a person continues.' })}
-${got.error ? notice(html`Network returned <code>${got.error}</code>${got.error_description ? html`: ${got.error_description}` : ''}. <code>access_denied</code> means the person declined; <code>interaction_required</code> means <code>prompt=none</code> was sent (apps must not).`, 'warn') : ''}
+${got.error ? errorNotice(got) : ''}
 ${got.code ? html`<h2>Exchange it (on your server)</h2>
 <p>Send <code>client_secret</code> only for a confidential app, and only from a server — never from a browser.</p>
 <pre tabindex="0"><code>curl -X POST ${config.network.url}/oauth/token \\
@@ -89,7 +90,8 @@ ${got.code ? html`<h2>Exchange it (on your server)</h2>
   -d code=${got.code} \\
   -d redirect_uri=${config.baseUrl}/oauth/test-callback \\
   -d code_verifier="$CODE_VERIFIER" \\
-  -d audience=openvibe.media</code></pre>` : ''}`,
+  -d audience=openvibe.media</code></pre>` : ''}
+${failureList(oauthFailures.forCallbackError(got.error))}`,
         });
     });
 
@@ -184,6 +186,24 @@ ${result ? validationResult(result) : ''}`,
     });
 
     return r;
+}
+
+// The answer Network put on the callback, with what it means and the guide step that fixes it.
+function errorNotice(got) {
+    const f = oauthFailures.forCallbackError(got.error);
+    const said = html`Network returned <code>${got.error}</code>${got.error_description ? html`: ${got.error_description}` : ''}.`;
+    if (!f) return notice(html`${said} It is not one of the answers listed below; its description says more.`, 'warn');
+    return notice(html`${said} ${f.means} <a href="/oauth#step-${f.step}">Step ${f.step}, ${oauthFailures.STEPS[f.step]}</a>: ${f.fix}`, 'warn');
+}
+
+// "Fix a failed sign-in": every answer Network can give an app, grouped by where it shows up.
+function failureList(current) {
+    const { GROUPS, FAILURES, STEPS } = oauthFailures;
+    return html`<h2 id="fix">Fix a failed sign-in</h2>
+<p>Each answer Network can give, what it means, and the step of the <a href="/oauth">guide</a> that fixes it.</p>
+${GROUPS.map((g) => html`<h3>${g.title}</h3>
+<ul>${FAILURES.filter((f) => f.where === g.id).map((f) => html`<li${f === current ? raw(' aria-current="true"') : ''}><p>${f.where === 'app' ? f.error : code(f.error)}${f.description ? html` ${code(f.description)}` : ''}${f === current ? html` ${badge('this one', 'warn')}` : ''}<br>
+${f.means} <a href="/oauth#step-${f.step}">Step ${f.step}, ${STEPS[f.step]}</a>: ${f.fix}</p></li>`)}</ul>`)}`;
 }
 
 function validationResult(v) {
