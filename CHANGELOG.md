@@ -5,7 +5,7 @@ Notable changes to OpenVibe.Services. The service is unreleased; everything belo
 ## Unreleased
 
 - **Views on releases and apps** (the owner, 12-25: views on everything). Through openvibe-shared's one view system
-  (4.531.0, pinned here) and OpenVibe.Media's store, never a counter of our own: each release card on the home and on an
+  (4.531.0) and OpenVibe.Media's store, never a counter of our own: each release card on the home and on an
   app page carries `data-ov-view="services:release:<id>"` with the eye and number beside its time; a release page and an
   app page put `data-ov-view-open` on `<main>` (it starts counting opens with openvibe-shared 4.532.0) and show their own
   number. Drafts, revoked releases and an app with nothing public carry no ref and show nothing.
