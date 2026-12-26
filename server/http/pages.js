@@ -25,6 +25,7 @@ const { createDiscoveryRoutes, homeJsonLd, COMMUNITY, CODES_ORIGIN } = require('
 const { html, raw, render, table, code, badge, time, notice, csrfField, problemBox } = require('../render/html');
 const { pickBlock, pickRules, foldBlock } = require('../render/short');
 const { send } = require('../render/layout');
+const viewRefs = require('../render/views');
 const { markdown } = require('../render/markdown');
 const { csrfToken, checkCsrf, sameOrigin } = require('../auth/forms');
 const { TABLES } = require('../db');
@@ -73,7 +74,7 @@ function createPageViews(ctx) {
         const releasesFold = recent.length ? kit.fold({
             id: 'releases', title: 'Recent releases', meta: `${recent.length} newest`,
             body: render(table(['App', 'Kind', 'Version', 'Status', 'Trust', 'Published'], recent.map((x) => [
-                html`<a href="/apps/${x.app_id}">${x.name}</a>`, x.kind, html`<a href="/releases/${x.id}">${x.version}</a>`, x.status, x.trust.tier, time(x.published_at),
+                html`<a href="/apps/${x.app_id}">${x.name}</a>`, x.kind, html`<a href="/releases/${x.id}">${x.version}</a>`, x.status, x.trust.tier, viewRefs.cardMeta(viewRefs.releaseRef(x), time(x.published_at)),
             ]))),
         }) : '';
         return {
@@ -263,15 +264,16 @@ function createPageRoutes(ctx) {
         const list = await releases.listForApp(req.params.app);
         const t = await trust.get(req.params.app);
         const hist = await trust.history(req.params.app);
+        const appView = viewRefs.appRef(req.params.app, list);
         page(req, res, {
-            index: list.length > 0, cache: PUBLIC_CACHE, title: list[0] ? list[0].name : req.params.app,
+            index: list.length > 0, cache: PUBLIC_CACHE, title: list[0] ? list[0].name : req.params.app, viewOpen: appView,
             crumbs: [{ label: 'Apps' }, { label: req.params.app }],
             body: html`<h1>${list[0] ? list[0].name : 'App'} <small><code>${req.params.app}</code></small></h1>
-<p>Trust tier: ${badge(t.tier)} ${t.note ? html`<span class="muted">— ${t.note}</span>` : ''}</p>
+<p>Trust tier: ${badge(t.tier)} ${t.note ? html`<span class="muted">— ${t.note}</span>` : ''}${viewRefs.pageCount(appView)}</p>
 <p class="muted small">Trust tiers (<a href="/docs/adr/ADR-013">ADR-013</a>: unreviewed, reviewed, first-party) are metadata. They change defaults and discovery, never a grant check: what an app may do comes only from its grants in OpenVibe.Network.</p>
 <h2>Releases</h2>
 ${table(['Version', 'Kind', 'Environment', 'Status', 'Published', 'Compatibility'], list.map((x) => [
-                html`<a href="/releases/${x.id}">${x.version}</a>`, x.kind, x.environment, statusBadge(x.status), time(x.published_at),
+                html`<a href="/releases/${x.id}">${x.version}</a>`, x.kind, x.environment, statusBadge(x.status), viewRefs.cardMeta(viewRefs.releaseRef(x), time(x.published_at)),
                 Object.entries(x.compatibility).map(([k, v]) => `${k} ${v}`).join('; '),
             ]), { empty: 'No public releases.' })}
 ${hist.length ? html`<h2>Trust history</h2>${table(['When', 'Change', 'Note'], hist.map((h) => [time(h.set_at), `from ${h.from_tier} to ${h.to_tier}`, h.note]))}` : ''}`,
@@ -291,7 +293,9 @@ ${hist.length ? html`<h2>Trust history</h2>${table(['When', 'Change', 'Note'], h
         }
         const m = await releases.manifestOf(rel.manifest_id);
         const signedIn = req.viewer.kind === 'user';
+        const relView = viewRefs.releaseRef(rel);
         page(req, res, {
+            viewOpen: relView,
             index: rel.status === 'published', cache: rel.status === 'draft' ? null : PUBLIC_CACHE, title: `${rel.name} ${rel.version}`,
             crumbs: [{ label: 'Apps' }, { label: rel.app_id, href: `/apps/${rel.app_id}` }, { label: rel.version }],
             body: html`<h1>${rel.name} <small>${rel.version}</small> ${statusBadge(rel.status)}</h1>
@@ -299,7 +303,7 @@ ${req.query.done ? notice(`Release ${req.query.done}.`, 'ok') : ''}
 <dl class="facts"><dt>Release</dt><dd>${code(rel.id)}</dd><dt>App</dt><dd><a href="/apps/${rel.app_id}">${rel.app_id}</a> (${rel.environment})</dd>
 <dt>Kind</dt><dd>${rel.kind} ${code(rel.subject_id)}</dd><dt>Trust tier</dt><dd>${rel.trust.tier} <span class="muted small">(metadata only)</span></dd>
 <dt>Compatibility</dt><dd>${Object.entries(rel.compatibility).map(([k, v]) => html`<code>${k} ${v}</code> `)}</dd>
-<dt>Created</dt><dd>${time(rel.created_at)}</dd>${rel.published_at ? html`<dt>Published</dt><dd>${time(rel.published_at)}</dd>` : ''}
+<dt>Created</dt><dd>${time(rel.created_at)}</dd>${rel.published_at ? html`<dt>Published</dt><dd>${time(rel.published_at)}${viewRefs.pageCount(relView)}</dd>` : ''}
 ${rel.deprecated_at ? html`<dt>Deprecated</dt><dd>${time(rel.deprecated_at)}: ${rel.deprecation_reason}${rel.replacement ? html` — use <a href="/releases/${rel.replacement}">${rel.replacement}</a>` : ''}</dd>` : ''}
 ${rel.revoked_at ? html`<dt>Revoked</dt><dd>${time(rel.revoked_at)}: ${rel.revocation_reason}</dd>` : ''}</dl>
 ${rel.notes ? html`<h2>Notes</h2><p>${rel.notes}</p>` : ''}
