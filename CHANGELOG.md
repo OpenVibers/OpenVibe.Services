@@ -4,6 +4,10 @@ Notable changes to OpenVibe.Services. The service is unreleased; everything belo
 
 ## Unreleased
 
+- **AI's batches in the resource index** (plan item 212). openvibe-contracts 0.496.0 made `ai.resource.read`
+  active, so the registry reads AI (its manifest origin, audience `openvibe.ai`, no control) with no code change here.
+  "Your resources" and a project's page colour a batch's states (running, succeeded, expired) and offer no button on
+  a batch. `server/http/portal.js`, `test/ai-authority.test.js`.
 - **Cloud account setup rows** (plan new 332): `/internal/cloud-setup` (loopback, `services.config.manage`) records a cloud
   account's account, funding, region and tier as four rows, each checked only with its own proof (a https link or a note)
   and the owner who checked it, in the `services.cloud_setup` namespace. Funding, region and tier wait for the account, name the
