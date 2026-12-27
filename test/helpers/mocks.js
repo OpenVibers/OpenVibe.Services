@@ -159,7 +159,19 @@ async function startNetwork({ sandboxAudiences = ['openvibe.events', 'openvibe.m
             }
             const s = rest[1];
             if (!mem.has(s)) return problem(json, 404, 'member.not_found', 'not a member');
-            if (m === 'PATCH') { if (!need('admin')) return; mem.set(s, body.role); return json(200, { role: body.role }); }
+            if (m === 'PATCH') {
+                if (!need('admin')) return;
+                // As Network's updateMember: an unknown role is refused, the owner's role is never changed here, and
+                // only the owner assigns or changes an admin. (Taking any role once let a form without one strip the owner.)
+                const from = mem.get(s);
+                const to = String(body.role || '');
+                const assignable = (r) => r !== 'owner' && (r !== 'admin' || role === 'owner');
+                if (!Object.prototype.hasOwnProperty.call(RANK, to)) return problem(json, 422, 'member.invalid', 'unknown role');
+                if (from === 'owner') return problem(json, 403, 'member.forbidden', 'the owner role is not changed here');
+                if (!assignable(from) || !assignable(to)) return problem(json, 403, 'member.forbidden', `a ${role} cannot change ${from} to ${to}`);
+                mem.set(s, to);
+                return json(200, { subject: { type: 'user', id: s }, role: to });
+            }
             if (m === 'DELETE') { if (s !== u.subject && !need('admin')) return; if (mem.get(s) === 'owner') return problem(json, 403, 'member.forbidden', 'the owner cannot be removed'); mem.delete(s); res204(json); return; }
         }
         if (rest[0] === 'quotas' && m === 'GET') return json(200, { quotas: [...st.quotas.values()].filter((x) => x.project_id === p.id).map((x) => ({ capability: x.capability, limit: x.limit, window: x.window, unit: x.unit, enforced_by: `openvibe.${capabilities.get(x.capability).owner}`, updated_at: x.updated_at })), note: 'quotas are enforced by the service that owns each capability; Network records and exposes them' });

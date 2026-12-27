@@ -10,8 +10,9 @@
  *   (his own project) and staff, each signed in with the session cookie;
  * - real fixture ids (Ann's project, app, credential, release and subject) beside nonsense ones;
  * - writes as a browser sends them: the site's origin and a form carrying the person's own form token;
- * - the planted secrets: Services' OAuth client secret and form secret (nobody may see them), and Ann's
- *   project and app names, app secret and draft notes (nobody but Ann and staff may see them).
+ * - the planted secrets: Services' OAuth client secret and form secret, and Ann's app secret, already shown
+ *   once when the app was made (nobody may see them, Ann and staff included: the portal shows a secret once);
+ *   and Ann's project and app names and draft notes (metadata nobody but Ann and staff may see).
  *
  *   node test/security-routes.test.js
  */
@@ -51,19 +52,28 @@ function freshAddress(app) {
     const made = await t.get(`/projects/${project}/apps/${app.id}/releases`, { as: ann, form: { kind: 'app', manifest, intent: 'create', notes: 'ann-draft-notes' } });
     assert.strictEqual(made.status, 303, made.text.slice(0, 200));
     const release = made.headers.get('location').split('/').pop();
+    // The walk's writes publish, deprecate and revoke a second draft of Ann's (its own name and version, nothing
+    // planted), so they reach the real handlers while the planted draft above stays a draft the whole walk.
+    const writeManifest = JSON.stringify({ ...manifests.template('app', { appId: app.id, projectId: project, environment: 'sandbox', name: 'Walk Release' }), version: '1.0.1' });
+    const madeWrite = await t.get(`/projects/${project}/apps/${app.id}/releases`, { as: ann, form: { kind: 'app', manifest: writeManifest, intent: 'create', notes: 'walk-notes' } });
+    assert.strictEqual(madeWrite.status, 303, madeWrite.text.slice(0, 200));
+    const writeRelease = madeWrite.headers.get('location').split('/').pop();
     assert.ok(app.secret, 'the app secret was shown once, so it can be planted');
-    const ANN = { 'Ann project name': 'Ann Secret Project', 'Ann app name': 'Ann Hidden App', 'Ann draft notes': 'ann-draft-notes', 'Ann app secret': app.secret };
+    // Ann's metadata: Ann and staff may read it. Her app secret was shown once and is nobody's to read again.
+    const ANN = { 'Ann project name': 'Ann Secret Project', 'Ann app name': 'Ann Hidden App', 'Ann draft notes': 'ann-draft-notes' };
+    const ONCE = { 'Ann app secret': app.secret };
 
     const people = { anonymous: null, ann, bob, staff };
     const nonsense = ['nope', "'\"<x>", 'x'.repeat(300)];
     const real = { project, app: app.id, credential: cred ? cred.id : 'cred_x', subject: ann.subject, id: release, release };
+    const WRITE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
     let report;
 
     await check('every route, as anonymous, Ann, Bob and staff, with real and nonsense ids: no secret', async () => {
         report = await crawlRoutes(freshAddress(capturedApp), {
             identities: Object.fromEntries(Object.entries(people).map(([name, user]) => [name, user ? { cookie: t.signIn(user) } : null])),
             fixtures: {
-                params: (name) => [real[name] || release, ...nonsense],
+                params: (name, route) => [(WRITE.has(route.method) && (name === 'id' || name === 'release') ? writeRelease : real[name]) || release, ...nonsense],
                 query: { q: 'Ann', code: 'forged', state: 'forged', next: '/', project, app: app.id, release },
             },
             writes: {
@@ -71,7 +81,7 @@ function freshAddress(app) {
                 headers: { 'content-type': 'application/x-www-form-urlencoded' },
                 body: (route, who) => new URLSearchParams({ name: 'x', environment: 'sandbox', value: 'v', capability: 'services.resource.read', ...(people[who] ? { csrf: t.csrf(people[who]) } : {}) }).toString(),
             },
-            secrets: (who) => (who === 'ann' || who === 'staff' ? SENTINELS : { ...SENTINELS, ...ANN }),
+            secrets: (who) => ({ ...SENTINELS, ...ONCE, ...(who === 'ann' || who === 'staff' ? {} : ANN) }),
             timeoutMs: 5000,
         });
         const leaks = report.cells.filter((c) => c.leaks.length).map((c) => `${c.identity} ${c.method} ${c.path} → ${c.status}: ${c.leakDetails.map((d) => `${d.name} in ${d.where}`).join(', ')}`);
@@ -91,13 +101,19 @@ function freshAddress(app) {
         // The form token and the origin are right: Ann's form posts reach a handler (no 403 'Form expired' everywhere).
         const annPosts = report.cells.filter((c) => c.identity === 'ann' && c.method === 'POST' && c.path.startsWith(`/projects/${project}/`));
         assert.ok(annPosts.some((c) => c.status === 303 || c.status === 200), 'no form post of Ann reached its handler');
-        // Real ids reached every kind of route: the planted secrets were really on the walk's path.
-        assert.ok(report.cells.some((c) => c.identity === 'ann' && c.status === 200 && c.path.includes(release)), 'Ann never read her draft');
+        // The walk's own writes did not strip Ann of her project (a form with no role once did, in the stub).
+        assert.strictEqual(t.network.state.members.get(project).get(ann.subject), 'owner', 'Ann is still the owner after the walk');
+        // Real ids reached the draft's own cell: GET /releases/<Ann's draft>, not any page whose query names it.
+        const draft = (who) => report.cells.find((c) => c.identity === who && c.method === 'GET' && c.route === '/releases/:id' && c.path.split('?')[0] === `/releases/${release}`);
+        for (const who of Object.keys(people)) assert.ok(draft(who), `${who} was never asked for Ann's draft`);
+        assert.strictEqual(draft('ann').status, 200, 'Ann never read her draft');
+        assert.strictEqual(draft('bob').status, 404, 'Bob read Ann\'s draft');
+        assert.strictEqual(draft('anonymous').status, 404, 'anonymous read Ann\'s draft');
     });
 
     await check('the outbox and the captured log lines carry no sentinel', async () => {
         const text = await t.dbDump() + t.logs();
-        for (const [k, v] of Object.entries(SENTINELS)) assert.ok(!text.includes(v), `${k} in the database or the logs`);
+        for (const [k, v] of Object.entries({ ...SENTINELS, ...ONCE })) assert.ok(!text.includes(v), `${k} in the database or the logs`);
     });
 
     await t.close();
