@@ -18,6 +18,8 @@ resource index, and (step 10) control operations routed to the authority that ow
   `.d.ts` files and ADRs at boot; never hand-written where it can drift.
 - **Resource index / control:** `server/resources.js`, `server/authorities/index.js`,
   `server/registry/`, `server/domain/`; SDK `openvibe-sdk/resources` does the fan-out and merge.
+- **Cloud account setup:** `server/cloud-setup.js` (`/internal/cloud-setup`, loopback, `services.config.manage`): account,
+  funding, region and tier, each checked with its own proof before capacity is reported (plan new 332).
 - **Pages:** server-rendered through `openvibe-shared/shell`; the only own scripts are the optional
   in-browser webhook verifier and a copy button. No SPA, no build step.
 

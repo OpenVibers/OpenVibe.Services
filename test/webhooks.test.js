@@ -201,6 +201,7 @@ const hmacV1 = (body, secret) => `sha256=${crypto.createHmac('sha256', secret).u
         assert.match(r.text, /<input name="timestamp"/);
         assert.doesNotMatch(r.text, /name="signature"/, 'no v1 field');
         assert.doesNotMatch(r.text, /placeholder="sha256=/);
+        // The list in "How signing works", not the page's first list: the jump links above it are a list too.
         const prose = r.text.indexOf('<summary>How signing works</summary>');
         const headerList = r.text.slice(r.text.indexOf('<ul>', prose), r.text.indexOf('</ul>', prose));
         assert.deepStrictEqual([...headerList.matchAll(/<code>(X-OpenVibe-[A-Za-z0-9-]+):/g)].map((m) => m[1]), ['X-OpenVibe-Timestamp', 'X-OpenVibe-Signature-V2']);

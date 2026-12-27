@@ -64,7 +64,7 @@ function capabilityGuard({ keys, config, log }) {
             req.configClaims = r.claims;
             return next();
         } catch (err) {
-            log.error(`[config] services.ai guard failed: ${(err && err.message) || err}`);
+            log.error(`[config] ${CAPABILITY} guard failed: ${(err && err.message) || err}`);
             return http.sendProblem(res, 500, 'internal.error', { detail: 'the configuration request failed', ctx: req.ov });
         }
     };
@@ -104,4 +104,4 @@ async function create({ db, keys, config, env = process.env, log = console }) {
     };
 }
 
-module.exports = { create, SCHEMA, NAMESPACE, CAPABILITY };
+module.exports = { create, SCHEMA, NAMESPACE, CAPABILITY, capabilityGuard, actor };

@@ -1,0 +1,25 @@
+/* Jump links, "On this page" (plan 213; UI notes #180, #2181, #2339; render/short.js jumpLinks): the same block on the
+   webhook tester and the AI, Vibes and Balance guides, and loaded only by them, so the home page and the rest of the
+   console do not carry it (test/perf-budget.test.js). On a phone, one closed 44 px row that opens to a list of 44 px
+   rows; where there is room, the links in one line, as the guides always had them. The markup is closed and has no
+   script: a wide screen shows the content through ::details-content, and a browser without it keeps the fold. */
+.jump { max-width: 760px; margin: 10px 0; }
+.jump > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 14px; cursor: pointer; list-style: none; color: var(--text-primary, #e6edf7); font-weight: 700; border: 1px solid var(--border, #1f2d47); border-radius: 12px; background: var(--bg-card, #131c2e); }
+.jump > summary::-webkit-details-marker { display: none; }
+.jump > summary span { color: var(--text-secondary, #96a7c2); font-weight: 600; font-size: .86rem; }
+.jump > summary:focus-visible, .jump a:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.jump ul { display: grid; margin: 6px 0 0; padding: 0; list-style: none; }
+.jump li { margin: 0; }
+.jump a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; color: var(--text-primary, #e6edf7); text-decoration: none; overflow-wrap: anywhere; border-bottom: 1px solid var(--border, #1f2d47); }
+.jump li:last-child a { border-bottom: 0; }
+@media (min-width: 641px) {
+  @supports selector(::details-content) {
+    .jump > summary { display: none; }
+    .jump::details-content { content-visibility: visible; }
+  }
+  .jump { max-width: none; }
+  .jump ul { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; }
+  .jump a, .jump li:last-child a { display: inline; min-height: 0; padding: 0; font-size: 14px; color: var(--text-secondary, #96a7c2); border-bottom: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 40%, transparent); }
+  .jump a:hover { color: var(--text-primary, #e6edf7); }
+}
+@media (min-width: 641px) and (pointer: coarse) { .jump a, .jump li:last-child a { display: inline-flex; align-items: center; min-height: 44px; } }

@@ -4,6 +4,22 @@ Notable changes to OpenVibe.Services. The service is unreleased; everything belo
 
 ## Unreleased
 
+- **Views on releases and apps** (the owner, 12-25: views on everything). Through openvibe-shared's one view system
+  (4.531.0) and OpenVibe.Media's store, never a counter of our own: each release card on the home and on an
+  app page carries `data-ov-view="services:release:<id>"` with the eye and number beside its time; a release page and an
+  app page put `data-ov-view-open` on `<main>` (it starts counting opens with openvibe-shared 4.532.0) and show their own
+  number. Drafts, revoked releases and an app with nothing public carry no ref and show nothing.
+  `server/render/views.js`, `test/views.test.js`.
+- **AI's batches in the resource index** (plan item 212). openvibe-contracts 0.496.0 made `ai.resource.read`
+  active, so the registry reads AI (its manifest origin, audience `openvibe.ai`, no control) with no code change here.
+  "Your resources" and a project's page colour a batch's states (running, succeeded, expired) and offer no button on
+  a batch. `server/http/portal.js`, `test/ai-authority.test.js`.
+- **Cloud account setup rows** (plan new 332): `/internal/cloud-setup` (loopback, `services.config.manage`) records a cloud
+  account's account, funding, region and tier as four rows, each checked only with its own proof (a https link or a note)
+  and the owner who checked it, in the `services.cloud_setup` namespace. Funding, region and tier wait for the account, name the
+  account check they were made against (`account_check`, its own id, never its time; another one is refused) and go stale
+  when it is checked again; funding holds no amount. Capacity is reported only once all four are checked. It records,
+  it never creates, pays or changes anything at a provider. `server/cloud-setup.js`, `test/cloud-setup.test.js`.
 - **Money words (D12): Balance, Vibes and Vibes Pay.** The project page from D9 is now the
   project's **Balance** at `/projects/:project/balance` (the old `/credits` address 301s to it), with **Add money**,
   a sandbox Balance shown apart, and the old public word gone from every page. New developer guides: `/docs/vibes` (what Vibes are;
