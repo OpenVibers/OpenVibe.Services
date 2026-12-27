@@ -9,6 +9,13 @@ const { boot, check, done } = require('./helpers/boot');
 const { FAILURES, STEPS } = require('../server/domain/oauth-failures');
 const { esc } = require('../server/render/html');
 
+// The page's own content: the shared footer after </main> marks the site it is on with aria-current.
+const main = (page) => {
+    const from = page.indexOf('<main'), to = page.indexOf('</main>');
+    assert.ok(from >= 0 && to > from, 'the page has its <main>');
+    return page.slice(from, to);
+};
+
 (async () => {
     const t = await boot();
 
@@ -23,7 +30,7 @@ const { esc } = require('../server/render/html');
     await check('the callback lists Network\'s real errors, each with its guide step and fix', async () => {
         const r = await t.get('/oauth/test-callback?code=abc123&state=s1');
         assert.strictEqual(r.status, 200);
-        const fix = r.text.slice(r.text.indexOf('<h2 id="fix">Fix a failed sign-in</h2>'));
+        const fix = main(r.text).slice(main(r.text).indexOf('<h2 id="fix">Fix a failed sign-in</h2>'));
         assert.ok(fix.length > 40, 'the section is on the page');
         for (const [error, description] of [
             ['Invalid redirect_uri'],
@@ -62,7 +69,7 @@ const { esc } = require('../server/render/html');
         assert.match(page, /<code>sandbox apps can only be authorized by members of their project<\/code><br>[^<]*not a member[\s\S]*?<a href="\/oauth#step-3">/);
         const denied = await t.get('/oauth/test-callback?error=access_denied&state=s1');
         assert.match(denied.text, /Network returned <code>access_denied<\/code>\. It is not one of the answers listed below/);
-        assert.doesNotMatch(denied.text, /aria-current/);
+        assert.doesNotMatch(main(denied.text), /aria-current/);
     });
 
     // handleTokenRequest: a public app that sends a secret gets 'public apps have no client secret', never
@@ -80,11 +87,11 @@ const { esc } = require('../server/render/html');
         assert.strictEqual(r.status, 400);
         assert.match(r.text, /Network returned <code>interaction_required<\/code>\. The request had prompt=none\.[\s\S]*?<a href="\/oauth#step-3">Step 3, Send the browser to authorize<\/a>: Remove prompt from the authorize URL\./);
         assert.match(r.text, /<li aria-current="true"><p><code>interaction_required<\/code> <span class="badge warn">this one<\/span><br>/);
-        assert.strictEqual((r.text.match(/aria-current/g) || []).length, 1, 'only that answer is marked');
+        assert.strictEqual((main(r.text).match(/aria-current/g) || []).length, 1, 'only that answer is marked');
         const odd = await t.get('/oauth/test-callback?error=%3Cb%3Ex%3C%2Fb%3E&error_description=odd');
         assert.ok(!odd.text.includes('<b>x</b>'), 'an unknown error is escaped');
         assert.match(odd.text, /Network returned <code>&lt;b&gt;x&lt;\/b&gt;<\/code>: odd\. It is not one of the answers listed below/);
-        assert.doesNotMatch(odd.text, /aria-current/);
+        assert.doesNotMatch(main(odd.text), /aria-current/);
     });
 
     await t.close();
