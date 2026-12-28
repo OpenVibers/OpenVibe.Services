@@ -9,6 +9,11 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { boot, check, done } = require('./helpers/boot');
+// Counts how often the app builds /llms-full.txt (seconds of CPU each time).
+const seo = require('openvibe-shared/seo');
+const realLlmsFull = seo.llmsFull;
+let llmsFullBuilds = 0;
+seo.llmsFull = (...a) => { llmsFullBuilds++; return realLlmsFull(...a); };
 
 const STATUS_UPDATED = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'STATUS.json'), 'utf8')).updated;
 const PRIVATE = ['/projects', '/staff', '/auth/', '/oauth/test-callback'];
@@ -102,6 +107,16 @@ const PRIVATE = ['/projects', '/staff', '/auth/', '/oauth/test-callback'];
             assert.ok(r.text.includes('URL: https://openvibe.services/tools/webhooks\n'), 'no playground entry');
             for (const p of PRIVATE) assert.ok(!r.text.includes(`https://openvibe.services${p}`), `private path in llms-full.txt: ${p}`);
             assert.ok(!r.text.includes('https://openvibe.services/api/'), 'api path in llms-full.txt');
+        });
+
+        await check('llms-full.txt is built once per process, not once per request', async () => {
+            const first = await t.get('/llms-full.txt');
+            const later = await Promise.all([t.get('/llms-full.txt'), t.get('/llms-full.txt', { as: t.network.addUser('reader') })]);
+            for (const r of later) {
+                assert.strictEqual(r.status, 200);
+                assert.strictEqual(r.text, first.text, 'every request gets the same file');
+            }
+            assert.strictEqual(llmsFullBuilds, 1, `built ${llmsFullBuilds} times for ${2 + later.length} requests`);
         });
 
         await check('home page: WebSite + the site\'s primary type, the same for every crawler', async () => {
