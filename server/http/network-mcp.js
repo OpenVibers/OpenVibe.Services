@@ -85,7 +85,7 @@ const TOOLS = [
     {
         name: 'chat_archive_search',
         title: 'Search the public chat archive',
-        description: 'Search the public OpenVibe.Chat archive (global chat, public rooms and the relay logs: what people said in public on Twitch, Kick, YouTube and RobotStreamer; removed, private and opted-out messages are never returned). Returns messages with their permalink refs (/logs/m/<ref>) and a cursor for older results.',
+        description: 'Search the public OpenVibe.Chat archive (global chat, public rooms and the relay logs: what people said in public on Twitch, Kick and YouTube; removed, private and opted-out messages are never returned). Returns messages with their permalink refs (/logs/m/<ref>) and a cursor for older results.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -94,9 +94,10 @@ const TOOLS = [
                 roomSlug: { type: 'string', description: 'Standalone room slug (with scope=room or no scope).' },
                 serverSlug: { type: 'string', description: 'Public server slug; required with channelSlug.' },
                 channelSlug: { type: 'string', description: 'A public server channel slug (needs serverSlug; a server room, never a Live username).' },
-                relayChannel: { type: 'string', minLength: 1, maxLength: 120, description: 'With scope=relay and a platform: one channel on that platform (a RobotStreamer robot id, a Twitch channel).' },
+                relayChannel: { type: 'string', minLength: 1, maxLength: 120, description: 'With scope=relay and a platform: one channel on that platform (a Twitch channel, a Kick channel).' },
                 person: { type: 'string' },
-                platform: { type: 'string', description: 'Relay platform: twitch, kick, youtube (yt) or rs (robotstreamer).' },
+                // Free-form on purpose: a platform value from an older service is forwarded unnamed, never refused here.
+                platform: { type: 'string', description: 'Relay platform: twitch, kick or youtube (yt).' },
                 after: { type: 'string' },
                 before: { type: 'string' },
                 cursor: { type: 'string' },
