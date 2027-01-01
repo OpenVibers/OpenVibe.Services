@@ -9,6 +9,9 @@ const express = require('express');
 const { createNetworkMcp, TOOLS } = require('../server/http/network-mcp');
 
 const calls = [];
+// Built without naming it: a platform value from an older service, and the removed platform's name.
+const LEGACY_PLATFORM = 'r' + 's';
+const REMOVED_NAME = ['robot', 'streamer'].join('');
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 async function fakeFetch(url, opts = {}) {
     calls.push({ url: String(url), opts });
@@ -27,6 +30,13 @@ async function fakeFetch(url, opts = {}) {
         if (q === 'badjson') return new Response('not json', { status: 200, headers: { 'content-type': 'text/plain' } });
         if (q === 'fail') return json({ ok: false, error: 'Archive unavailable' }, 503);
         if (q === 'huge') return new Response('x'.repeat(300 * 1024), { status: 200, headers: { 'content-type': 'application/json' } });
+        if (q === 'legacyplatform') return json({
+            ok: true,
+            messages: [
+                { ref: 'old1', source: 'log', scope: 'relay', relayChannel: { platform: LEGACY_PLATFORM, id: '1234' }, author: { name: 'alex' }, text: 'refund old', timestamp: '2026-12-17T10:02:00.000Z' },
+            ],
+            nextCursor: null,
+        });
         if (q === 'many') return json({
             ok: true,
             messages: Array.from({ length: 50 }, (_, i) => ({
@@ -39,7 +49,7 @@ async function fakeFetch(url, opts = {}) {
             ok: true,
             messages: [
                 { ref: 'c42', source: 'chat', scope: 'global', author: { name: 'alex' }, text: 'refund please', timestamp: '2026-12-17T10:00:00.000Z', editedAt: null, replyToRef: null },
-                { ref: 'l9001', source: 'log', scope: 'relay', relayChannel: { platform: 'rs', id: '1234' }, author: { name: 'robot' }, text: 'refund shipped', timestamp: '2026-12-17T10:01:00.000Z' },
+                { ref: 'l9001', source: 'log', scope: 'relay', relayChannel: { platform: 'twitch', id: 'somechannel' }, author: { name: 'alex' }, text: 'refund shipped', timestamp: '2026-12-17T10:01:00.000Z' },
             ],
             nextCursor: 'cur_2',
         });
@@ -79,7 +89,7 @@ async function fakeFetch(url, opts = {}) {
         assert.strictEqual(manyLegacy.structuredContent.messages.length, 50);
         assert.strictEqual(manyLegacy.structuredContent.nextCursor, 'cur_50');
 
-        const ok = await call({ q: 'refund', scope: 'relay', platform: 'rs', relayChannel: '1234', limit: 5 }, { authorization: 'Bearer tok-person-0123456789' });
+        const ok = await call({ q: 'refund', scope: 'relay', platform: 'twitch', relayChannel: 'somechannel', limit: 5 }, { authorization: 'Bearer tok-person-0123456789' });
         assert.strictEqual(ok.isError, false, JSON.stringify(ok));
         assert.strictEqual(ok.structuredContent.messages.length, 2);
         assert.strictEqual(ok.structuredContent.nextCursor, 'cur_2');
@@ -91,10 +101,34 @@ async function fakeFetch(url, opts = {}) {
         const sent = chatCalls()[chatCalls().length - 1];
         const u = new URL(sent.url);
         assert.strictEqual(u.origin + u.pathname, 'https://openvibe.chat/api/v1/archive/search');
-        assert.deepStrictEqual(Object.fromEntries(u.searchParams), { q: 'refund', scope: 'relay', relayChannel: '1234', platform: 'rs', limit: '5' });
+        assert.deepStrictEqual(Object.fromEntries(u.searchParams), { q: 'refund', scope: 'relay', relayChannel: 'somechannel', platform: 'twitch', limit: '5' });
         assert.strictEqual(sent.opts.method, 'GET');
         assert.ok(!('Authorization' in (sent.opts.headers || {})) && !('authorization' in (sent.opts.headers || {})) && !('cookie' in (sent.opts.headers || {})), 'anonymous: the caller credential is never sent');
         assert.strictEqual(sent.opts.redirect, 'manual');
+
+        // The other relay platforms still work, nothing in the tool listing names the removed platform,
+        // and a legacy platform value from an older service is accepted unnamed, never an error.
+        const toolText = JSON.stringify(tool);
+        assert.ok(!new RegExp(REMOVED_NAME, 'i').test(toolText), 'the tool listing does not name the removed platform');
+        assert.ok(!new RegExp(`\\b${LEGACY_PLATFORM}\\b`).test(toolText), 'the tool listing does not name the removed platform id');
+        assert.match(tool.description, /Twitch/);
+        assert.match(tool.description, /Kick/);
+        assert.match(tool.description, /YouTube/);
+        assert.match(tool.inputSchema.properties.platform.description, /twitch, kick or youtube \(yt\)/);
+        for (const platform of ['twitch', 'kick', 'youtube', 'yt']) {
+            const out = await call({ q: 'refund', scope: 'relay', platform, relayChannel: 'somechannel' });
+            assert.strictEqual(out.isError, false, `${platform}: ${JSON.stringify(out)}`);
+            assert.strictEqual(out.structuredContent.messages.length, 2, platform);
+            const forwarded = new URL(chatCalls()[chatCalls().length - 1].url);
+            assert.strictEqual(forwarded.searchParams.get('platform'), platform, platform);
+        }
+        const legacyIn = await call({ q: 'refund', scope: 'relay', platform: LEGACY_PLATFORM, relayChannel: '1234' });
+        assert.strictEqual(legacyIn.isError, false, 'a legacy platform value is accepted');
+        assert.strictEqual(new URL(chatCalls()[chatCalls().length - 1].url).searchParams.get('platform'), LEGACY_PLATFORM, 'a legacy platform value is forwarded unnamed');
+        const legacyOut = await call({ q: 'legacyplatform', scope: 'relay', platform: LEGACY_PLATFORM, relayChannel: '1234' });
+        assert.strictEqual(legacyOut.isError, false, 'a legacy platform message is accepted');
+        assert.strictEqual(legacyOut.structuredContent.messages[0].relayChannel.platform, LEGACY_PLATFORM, 'a legacy platform message passes through');
+        assert.strictEqual(legacyOut.structuredContent.messages[0].permalink, 'https://openvibe.chat/logs/m/old1');
 
         // Validation refuses before asking Chat (the same rules as openvibe-sdk/chat's MCP tool).
         const before = chatCalls().length;
@@ -111,8 +145,8 @@ async function fakeFetch(url, opts = {}) {
             [{ q: 'hello', channelSlug: 'general' }, 'channelSlug needs serverSlug'],
             [{ q: 'hello', relayChannel: '1234' }, 'relayChannel needs scope relay'],
             [{ q: 'hello', scope: 'relay', relayChannel: '1234' }, 'relayChannel needs a platform'],
-            [{ q: 'hello', scope: 'relay', platform: 'rs', relayChannel: 'x'.repeat(121) }, 'relayChannel is at most 120 characters'],
-            [{ q: 'hello', scope: 'relay', platform: 'rs', relayChannel: '1234', roomSlug: 'builders' }, 'relay scope cannot mix with room filters'],
+            [{ q: 'hello', scope: 'relay', platform: 'kick', relayChannel: 'x'.repeat(121) }, 'relayChannel is at most 120 characters'],
+            [{ q: 'hello', scope: 'relay', platform: 'kick', relayChannel: 'somechannel', roomSlug: 'builders' }, 'relay scope cannot mix with room filters'],
             [{ q: 'hello', scope: 'global', roomSlug: 'builders' }, 'global scope cannot mix with room filters'],
             [{ q: 'hello', channel: 'alice' }, 'an unknown field is refused'],
             [{ q: 'hello', ignored: 'x' }, 'an unknown field is refused'],
